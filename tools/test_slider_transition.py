@@ -129,6 +129,7 @@ PREFIX = r'''
 - (void)insertSubview:(UIView *)view atIndex:(NSInteger)index;
 - (void)insertSubview:(UIView *)view aboveSubview:(UIView *)sibling;
 - (void)bringSubviewToFront:(UIView *)view;
+- (CGRect)convertRect:(CGRect)rect fromView:(UIView *)view;
 @end
 @implementation UIView
 - (instancetype)init {
@@ -157,6 +158,10 @@ PREFIX = r'''
     [v removeFromSuperview];
     NSUInteger i=[self.children indexOfObjectIdenticalTo:sibling];
     [self insertSubview:v atIndex:i==NSNotFound ? (NSInteger)self.children.count : (NSInteger)i+1];
+}
+- (CGRect)convertRect:(CGRect)rect fromView:(UIView *)view {
+    if (!view || view==self) return rect;
+    return [self.layer convertRect:rect fromLayer:view.layer];
 }
 - (void)bringSubviewToFront:(UIView *)v {
     if (v.superview!=self) return;
