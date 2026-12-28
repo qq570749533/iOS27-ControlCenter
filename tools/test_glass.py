@@ -178,6 +178,11 @@ assert 'binding.sliderOwner=slider;' in adopt and '@property(nonatomic, weak) UI
 assert 'if (oldSelection.binding==binding) oldSelection.binding=nil;' in adopt
 assert '[c27SliderAnimating removeObject:previous];' in adopt
 assert 'C27SliderAdoptBinding(slider,selection,binding);' in track
+# Stepped sliders (Text Size / Timer) anchor the glass plate inside the slider
+# itself, below the capsule-masked segments; the walker claims the subtree.
+assert 'BOOL stepped=C27GlassIs(slider,"CCUISteppedSliderView");' in track
+assert '(stepped && base==slider)' in track
+assert 'C27SliderTrack(view,scope,seen);' in host
 stale=track.split('if (old && old.sliderOwner!=slider)',1)[1].split('// A live, already-owned material',1)[0]
 assert 'selection.binding=nil;' in stale and 'old=nil;' in stale and 'C27GlassDetach' not in stale
 assert track.index('old.sliderOwner!=slider') < track.index('C27GlassDetach(old)')

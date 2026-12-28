@@ -487,9 +487,16 @@ static void C27SliderTrack(UIView *slider, UIView *scope, NSMutableSet<UIView *>
     if (!anchor && !ambiguous && budget) {
         // No geometry-only fallback. Accept a confirmed background getter's
         // plain color, or the adopted slider's own color with separate fill.
-        UIView *base=(explicitBG && bg.class==UIView.class) ? bg : (fill ? slider : nil);
+        // A stepped slider (Text Size / Timer) has neither: its track is the
+        // _stepBackgroundViews segments, already capsule-masked with a 2/3pt
+        // inset ring reserved for the glass rim. Anchor the plate inside the
+        // slider itself, below the segments; the color lease still only
+        // clears a dark base, so a clear native background stays untouched.
+        BOOL stepped=C27GlassIs(slider,"CCUISteppedSliderView");
+        UIView *base=(explicitBG && bg.class==UIView.class) ? bg : ((fill || stepped) ? slider : nil);
         C27SliderColorLease *lease=selection.colorLease;
-        if (base && (C27SliderDarkBase(base) || (lease.anchor==base && lease.saved &&
+        if (base && ((stepped && base==slider) || C27SliderDarkBase(base) ||
+            (lease.anchor==base && lease.saved &&
             [base.backgroundColor isEqual:lease.clear]))) { anchor=base; inside=YES; }
     }
     if (old && (old.anchor!=anchor || old.inside!=inside)) C27GlassDetach(old);

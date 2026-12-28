@@ -935,15 +935,10 @@ static void C27GlassWalk(UIView *view, UIView *scope, BOOL slider,
         // traversal. Brightness's expanded options are siblings in its
         // background controller or direct sibling sliders; visit them too.
         if (C27GlassIs(view,"C27BrightnessView") || C27GlassIs(view,"C27VolumeView")) {
+            // Also walks direct sibling sliders (brightness auxiliaries and
+            // third-party sliders injected beside the volume rail) into the
+            // same lease registry, so reconciliation stays single-owner.
             C27GlassVisitBrightnessOptions(view,scope,seen);
-            if (C27GlassIs(view,"C27BrightnessView")) {
-                UIView *primary=C27GlassIvar(view,"_slider");
-                NSMutableSet<UIView *> *extra=[NSMutableSet set];
-                for (UIView *sub in [view.subviews copy]) {
-                    if (sub==primary || [sub isKindOfClass:C27GlassView.class]) continue;
-                    C27GlassWalkOptions(sub,view,scope,seen,extra);
-                }
-            }
         }
         return;
     }
@@ -982,6 +977,14 @@ static void C27GlassWalk(UIView *view, UIView *scope, BOOL slider,
         return;
     }
     if (currentSlider) {
+        if (C27GlassIs(view,"CCUISteppedSliderView")) {
+            // Stepped sliders (Text Size / Timer) are claimed by the slider
+            // visitor like brightness/volume: it binds the glass plate under
+            // the capsule-masked segments. Never descend into the segments.
+            C27SliderTrack(view,scope,seen);
+            C27PillSyncSliderView(view);
+            return;
+        }
         // Some slider versions expose a system background getter instead of
         // the CC27 replacement group. Only a dedicated, full-size material is
         // eligible; never the valueIndicatorClippingView or glyph container.
@@ -990,7 +993,6 @@ static void C27GlassWalk(UIView *view, UIView *scope, BOOL slider,
             C27GlassCoveringSurface(background,view)) {
             C27GlassBind(background,scope,YES,NO,background.layer.cornerRadius,seen);
         }
-        if (C27GlassIs(view,"CCUISteppedSliderView")) C27PillSyncSliderView(view);
     }
     NSArray<UIView *> *children=view.subviews;
     if (!children.count) return;

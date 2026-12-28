@@ -58,7 +58,8 @@ class SourceContracts(unittest.TestCase):
         self.assertLess(callback.index('!C27OptionEligible(lease)'), callback.index('if (previous)'))
         self.assertIn('objc_getAssociatedObject(lease.surface,&bindingKey)!=lease.binding', callback)
         self.assertIn('if (!g.ready) [lease restore];', callback)
-        self.assertIn('!lease.material && C27SliderDarkBase(lease.surface)', callback)
+        self.assertIn('!lease.material && (C27SliderDarkBase(lease.surface) ||', callback)
+        self.assertIn('C27OptionExpandedSlider(lease.surface)', callback)
 
     def test_callback_installed_once_and_detach_restores(self):
         self.assertIn('if (!objc_getAssociatedObject(b,&c27OptionColorKey))', SOURCE)
@@ -87,6 +88,29 @@ class SourceContracts(unittest.TestCase):
         self.assertIn('v.class!=UIView.class && !C27GlassIs(v,"MTMaterialView")', SOURCE)
         self.assertIn('v.interactions.count', SOURCE)
         self.assertIn('if (child==lease.binding.glass) continue;', SOURCE)
+
+    def test_expanded_auxiliary_slider_recognition(self):
+        # Brightness side rails / third-party ringtone rail: squarer native
+        # corner than the capsule gate, recognised by structure, not class.
+        expanded = section('static BOOL C27OptionExpandedSlider(',
+                           'static BOOL C27OptionInsideHearing(')
+        self.assertIn('w<52 || w>176 || h<110 || h<=w*1.35', expanded)
+        self.assertIn('v.layer.cornerRadius<w*0.14', expanded)
+        self.assertIn('C27OptionSliderEvidence(v,nil,w,&known)', expanded)
+        self.assertIn('C27OptionSliderEvidence(parent,v,w,&known)', expanded)
+        evidence = section('static BOOL C27OptionSliderEvidence(',
+                           'static BOOL C27OptionExpandedSlider(')
+        self.assertIn('containsString:@"%"', evidence)
+        self.assertIn('*knownSlider=YES; return NO;', evidence)
+        self.assertIn('NSUInteger budget=96;', evidence)
+        # Full pill radius overrides the squarer native corner.
+        plate = section('static void C27OptionPlate(', 'static void C27GlassWalkOptions(')
+        self.assertIn('C27OptionExpandedSlider(v))', plate)
+        self.assertIn('radius=MIN(v.bounds.size.width,v.bounds.size.height)*0.5;', plate)
+        # Direct sibling sliders share the lease registry/current set.
+        visitor = SOURCE.split('static void C27GlassVisitBrightnessOptions(', 1)[1]
+        self.assertIn('BOOL directSliders=', visitor)
+        self.assertIn('C27GlassWalkOptions(sub,owner,effScope,seen,current);', visitor)
 
     def test_slider_subtree_is_leased_without_walking_glyphs(self):
         self.assertIn('C27SliderTrack(v,scope,seen); continue;', SOURCE)

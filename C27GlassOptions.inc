@@ -33,6 +33,68 @@ static BOOL C27OptionCapsuleSlider(UIView *v) {
     return w>=36 && w<=140 && h>=80 && h>w*1.4 &&
         (v.layer.cornerRadius>=w*0.35 || v.clipsToBounds || v.layer.masksToBounds);
 }
+// Expanded auxiliary / third-party sliders (brightness side rails, a ringtone
+// rail injected beside volume) keep a squarer native corner (~0.23-0.26 of
+// width, below the capsule gate above) and can exceed 140pt wide on Pro Max.
+// Recognise them structurally instead of by class name: a tall vertical track
+// with a solid/material base plus a percent label or light fill, either inside
+// the candidate or as siblings of a full-size track child. A known native
+// slider anywhere in that evidence vetoes the match, so wrappers around the
+// system rail are never double-plated.
+static BOOL C27OptionSolidBase(UIView *v) {
+    CGFloat r,g,b,a;
+    UIColor *color=[v.backgroundColor resolvedColorWithTraitCollection:v.traitCollection];
+    if ([color getRed:&r green:&g blue:&b alpha:&a] && a>0.01) return YES;
+    // After our lease clears the base, the saved color is the evidence.
+    C27OptionColorLease *lease=objc_getAssociatedObject(v,&c27OptionColorKey);
+    return lease.saved && [v.backgroundColor isEqual:UIColor.clearColor];
+}
+static BOOL C27OptionSliderEvidence(UIView *root,UIView *exclude,CGFloat hostWidth,
+                                    BOOL *knownSlider) {
+    NSMutableArray<UIView *> *todo=[NSMutableArray arrayWithArray:root.subviews];
+    NSUInteger budget=96;
+    BOOL evidence=NO;
+    while (todo.count && budget--) {
+        UIView *v=todo.lastObject; [todo removeLastObject];
+        if (v==exclude || [v isKindOfClass:C27GlassView.class]) continue;
+        if (C27GlassSliderView(v) || C27GlassIs(v,"MRUContinuousSliderView")) {
+            *knownSlider=YES; return NO;
+        }
+        if ([v isKindOfClass:UILabel.class]) {
+            NSString *text=((UILabel *)v).text;
+            if ([text containsString:@"%"]) evidence=YES;
+            continue;
+        }
+        CGFloat r,g,b,a;
+        UIColor *color=[v.backgroundColor resolvedColorWithTraitCollection:v.traitCollection];
+        if (!evidence && v.bounds.size.width>=hostWidth*0.75 &&
+            v.bounds.size.height>=24 &&
+            [color getRed:&r green:&g blue:&b alpha:&a] && a>0.5 &&
+            MIN(MIN(r,g),b)>=0.75) evidence=YES;
+        NSArray<UIView *> *subs=v.subviews;
+        if (subs.count) [todo addObjectsFromArray:subs];
+    }
+    return evidence && !*knownSlider;
+}
+static BOOL C27OptionExpandedSlider(UIView *v) {
+    if (!C27GlassFiniteRect(v.bounds) || !isfinite(v.layer.cornerRadius) ||
+        C27GlassSliderView(v) || C27GlassIs(v,"MRUContinuousSliderView") ||
+        [v isKindOfClass:C27GlassView.class] || [v isKindOfClass:UILabel.class] ||
+        [v isKindOfClass:UIImageView.class]) return NO;
+    CGFloat w=v.bounds.size.width,h=v.bounds.size.height;
+    if (w<52 || w>176 || h<110 || h<=w*1.35) return NO;
+    if (v.layer.cornerRadius<w*0.14 && !v.clipsToBounds && !v.layer.masksToBounds) return NO;
+    if (!C27GlassIsMaterial(v) && !C27OptionSolidBase(v)) return NO;
+    BOOL known=NO;
+    if (C27OptionSliderEvidence(v,nil,w,&known)) return YES;
+    if (known) return NO;
+    UIView *parent=v.superview;
+    if (!parent || C27GlassSliderView(parent) ||
+        C27GlassIs(parent,"MRUContinuousSliderView")) return NO;
+    CGFloat pw=parent.bounds.size.width,ph=parent.bounds.size.height;
+    if (!C27GlassFiniteRect(parent.bounds) || w<pw*0.88 || h<ph*0.88) return NO;
+    return C27OptionSliderEvidence(parent,v,w,&known);
+}
 static BOOL C27OptionInsideHearing(UIView *v) {
     for (UIView *p=v;p;p=p.superview) {
         if (C27GlassIs(p,"HACCStackView") || C27GlassIs(p,"HACCStatusView")) return YES;
@@ -58,7 +120,9 @@ static BOOL C27OptionAvailable(UIView *v,UIView *root,UIView *scope) {
 }
 static BOOL C27OptionEligible(C27OptionColorLease *lease) {
     UIView *v=lease.surface;
-    BOOL isRound=C27OptionRound(v), isCapsule=!isRound && C27OptionCapsuleSlider(v);
+    BOOL isRound=C27OptionRound(v);
+    BOOL expanded=!isRound && C27OptionExpandedSlider(v);
+    BOOL isCapsule=!isRound && (expanded || C27OptionCapsuleSlider(v));
     if (!lease.owner || !C27OptionRootAttached(lease.root,lease.owner) ||
         !C27OptionAvailable(v,lease.root,lease.scope) || (!isRound && !isCapsule) ||
         C27OptionInsideHearing(v)) return NO;
@@ -78,8 +142,10 @@ static BOOL C27OptionEligible(C27OptionColorLease *lease) {
         }
     }
     BOOL owned=lease.saved && [v.backgroundColor isEqual:UIColor.clearColor];
-    return (C27SliderDarkBase(v) || owned) && !v.layer.mask && !v.layer.contents &&
-        !v.layer.filters.count && !v.layer.compositingFilter;
+    // An expanded slider's track may be light gray rather than dark; its
+    // structural match is strong enough to lease (and restore) that color.
+    return (C27SliderDarkBase(v) || owned || expanded) && !v.layer.mask &&
+        !v.layer.contents && !v.layer.filters.count && !v.layer.compositingFilter;
 }
 static void C27OptionRelease(C27OptionColorLease *lease) {
     if (!lease) return;
@@ -121,8 +187,12 @@ static void C27OptionPlate(UIView *v,UIView *owner,UIView *root,UIView *scope,BO
         if (material) [seen addObject:v];
         return;
     }
+    // Capsule sliders get the full pill radius (short side / 2, same rule as
+    // C27PillSliderCapsuleRadius), not their squarer native corner: matching
+    // the fill's capsule contour is what removes the offset crescent rim at
+    // the top/bottom edges of the brightness side rails.
     CGFloat radius=v.layer.cornerRadius;
-    if (radius<=0 && (C27OptionRound(v) || C27OptionCapsuleSlider(v)))
+    if (C27OptionRound(v) || C27OptionCapsuleSlider(v) || C27OptionExpandedSlider(v))
         radius=MIN(v.bounds.size.width,v.bounds.size.height)*0.5;
     C27GlassBind(v,scope,material,!material,radius,seen);
     C27GlassBinding *b=objc_getAssociatedObject(v,&bindingKey);
@@ -143,14 +213,15 @@ static void C27OptionPlate(UIView *v,UIView *owner,UIView *root,UIView *scope,BO
                 !C27OptionEligible(lease)) { C27OptionRelease(lease); return; }
             if (previous) previous(g);
             if (!g.ready) [lease restore];
-            else if (!lease.material && C27SliderDarkBase(lease.surface)) {
+            else if (!lease.material && (C27SliderDarkBase(lease.surface) ||
+                     C27OptionExpandedSlider(lease.surface))) {
                 lease.saved=lease.surface.backgroundColor;
                 lease.surface.backgroundColor=UIColor.clearColor;
             }
         };
     }
     if (!material) {
-        if (b.glass.ready && C27SliderDarkBase(v)) {
+        if (b.glass.ready && (C27SliderDarkBase(v) || C27OptionExpandedSlider(v))) {
             lease.saved=v.backgroundColor; v.backgroundColor=UIColor.clearColor;
         }
         if (v.subviews.firstObject!=b.glass) [v sendSubviewToBack:b.glass];
@@ -170,11 +241,14 @@ static void C27GlassWalkOptions(UIView *root,UIView *owner,UIView *scope,NSMutab
         }
         C27OptionColorLease *lease=objc_getAssociatedObject(v,&c27OptionColorKey);
         if (C27GlassIsMaterial(v)) {
-            if (lease || C27OptionRound(v) || C27OptionCapsuleSlider(v)) {
+            if (lease || C27OptionRound(v) || C27OptionCapsuleSlider(v) ||
+                C27OptionExpandedSlider(v)) {
                 C27OptionPlate(v,owner,root,scope,YES,seen,current);
                 if ([current containsObject:v]) continue;
             }
-        } else if (C27OptionCapsuleSlider(v) && (C27SliderDarkBase(v) || (lease && lease.saved))) {
+        } else if (C27OptionExpandedSlider(v) ||
+                   (C27OptionCapsuleSlider(v) &&
+                    (C27SliderDarkBase(v) || (lease && lease.saved)))) {
             C27OptionPlate(v,owner,root,scope,NO,seen,current);
             if ([current containsObject:v]) continue;
         } else if ([v isKindOfClass:UIControl.class]) {
@@ -232,7 +306,14 @@ static void C27GlassVisitBrightnessOptions(UIView *owner,UIView *scope,NSMutable
     BOOL hasHolder=C27GlassIs(holder,"C27BackgroundHolder") &&
         ([holder isDescendantOfView:owner] ||
          (shellRoot && [holder isDescendantOfView:shellRoot] && !holder.hidden && holder.alpha>0.01));
-    if (!previous.count && !loadedContents[0] && !loadedContents[1] && !hasHolder) return;
+    // Brightness/volume also host direct sibling sliders outside the loaded
+    // controllers: brightness auxiliaries and third-party rails injected
+    // beside the volume slider. Walk them into the same registry/current set
+    // so a plate is never released by one channel and rebound by another.
+    BOOL directSliders=C27GlassIs(owner,"C27BrightnessView") ||
+        C27GlassIs(owner,"C27VolumeView");
+    if (!previous.count && !loadedContents[0] && !loadedContents[1] && !hasHolder &&
+        !directSliders) return;
     NSMutableSet<UIView *> *current=[NSMutableSet set];
     for (NSUInteger i=0;i<2;i++) {
         UIView *content=loadedContents[i];
@@ -243,6 +324,15 @@ static void C27GlassVisitBrightnessOptions(UIView *owner,UIView *scope,NSMutable
     if (hasHolder) {
         UIView *effScope=[holder isDescendantOfView:scope] ? scope : holder;
         C27GlassWalkOptions(holder,owner,effScope,seen,current);
+    }
+    if (directSliders) {
+        UIView *primary=C27GlassIs(owner,"C27BrightnessView") ?
+            C27GlassIvar(owner,"_slider") : nil;
+        for (UIView *sub in [owner.subviews copy]) {
+            if (sub==primary || [sub isKindOfClass:C27GlassView.class]) continue;
+            UIView *effScope=[sub isDescendantOfView:scope] ? scope : sub;
+            C27GlassWalkOptions(sub,owner,effScope,seen,current);
+        }
     }
     // The host intentionally retains unseen attached bindings during reparenting.
     // Reconcile OUR previous local anchors explicitly, including replaced/unloaded
