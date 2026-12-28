@@ -243,6 +243,14 @@ static void C27SliderReleaseNativeClock(C27GlassBinding *binding) {
 static void C27SliderAdoptNativeClock(UIView *slider,C27SliderSelection *selection) {
     C27GlassBinding *binding=selection.binding;
     if (!binding || !binding.anchor || binding.sliderOwner!=slider) return;
+    // Stepped rim-front plate aligns to the slider body, not the offset
+    // material anchor. Native-clock sync mirrors the anchor geometry and
+    // bypasses that alignment, leaving the double offset outline. Keep
+    // stepped sliders on the AlignLayer presentation follower instead.
+    if (binding.rimFront || C27GlassIs(slider,"CCUISteppedSliderView")) {
+        if (binding.sliderClock) C27SliderReleaseNativeClock(binding);
+        return;
+    }
     C27SliderNativeClock *clock=binding.sliderClock;
     if (clock && clock.source==binding.anchor.layer) { clock.slider=slider; return; }
     C27SliderReleaseNativeClock(binding);
