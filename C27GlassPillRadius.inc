@@ -775,7 +775,11 @@ static inline BOOL C27PillFiniteLineRect(CGRect r) {
 // the slider itself (preserving glass rim & outer shadow).
 static void C27PillUpdateSteppedSliderMasks(UIView *slider, BOOL usePresentation) {
     if (!NSThread.isMainThread || !C27GlassIs(slider, "CCUISteppedSliderView")) return;
-    if (!C27PillSliderShouldBeCapsule(slider)) return;
+    // r6: do not gate on module-strip classification. On device the
+    // Text Size module never passed it (three rounds of mask/alignment
+    // edits were invisible); being a stepped slider inside the CC27
+    // shell is sufficient evidence.
+    if (!C27PillSliderInCC27(slider)) return;
     UIView *refView = C27PillSliderReferenceView(slider);
     if (!refView || !C27GlassFiniteRect(refView.bounds)) refView = slider;
     CALayer *refLayer = usePresentation ? refView.layer.presentationLayer : refView.layer;
@@ -796,6 +800,16 @@ static void C27PillUpdateSteppedSliderMasks(UIView *slider, BOOL usePresentation
     if (!C27GlassFiniteRect(insetRef)) insetRef = refBounds;
     CGFloat insetPill = MIN(insetRef.size.width, insetRef.size.height) * 0.5;
     CGFloat fullPill = shortSide * 0.5;
+    // r6: clip the slider body itself to the capsule and reassert on
+    // every layout pass (native layout resets cornerRadius to 25.5).
+    // Segments are direct subviews, so body clipping alone removes the
+    // square white overflow even if a segment mask is reset natively.
+    if (!usePresentation) {
+        slider.clipsToBounds = YES;
+        slider.layer.cornerCurve = kCACornerCurveCircular;
+        if (fabs(slider.layer.cornerRadius - fullPill) > 0.01)
+            slider.layer.cornerRadius = fullPill;
+    }
 
     id stepsObj = C27GlassIvar(slider, "_stepBackgroundViews");
     if (![stepsObj isKindOfClass:NSArray.class])
