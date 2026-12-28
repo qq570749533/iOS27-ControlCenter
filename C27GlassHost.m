@@ -1712,9 +1712,7 @@ static void C27MediaClockSyncModel(C27MediaNativeClock *clock, BOOL keepTransiti
     if (!clock || clock.writing || !binding || !source || binding.inside ||
         !binding.anchor.superview || binding.anchor.superview != binding.glass.superview) return;
     CGRect bounds = source.bounds;
-    CGPoint focusPosition; BOOL focusPanel=C27FocusPanelGeometry(binding,&bounds,&focusPosition);
     CGFloat radius = source.cornerRadius > 0 ? source.cornerRadius : C27GlassNativeRadius(binding.anchor);
-    if (focusPanel && radius > bounds.size.width*0.5) radius = bounds.size.width*0.5;
     if (!C27GlassFiniteRect(bounds) || !isfinite(radius) || radius < 0 ||
         !isfinite(source.position.x) || !isfinite(source.position.y) ||
         !C27SliderAffineFinite(source.transform)) return;
@@ -1750,9 +1748,7 @@ static void C27MediaClockSyncModel(C27MediaNativeClock *clock, BOOL keepTransiti
         if (binding.glass.layer.timeOffset != source.timeOffset) binding.glass.layer.timeOffset = source.timeOffset;
         if (binding.glass.layer.beginTime != source.beginTime) binding.glass.layer.beginTime = source.beginTime;
         if (!CGPointEqualToPoint(binding.glass.layer.anchorPoint, source.anchorPoint)) binding.glass.layer.anchorPoint = source.anchorPoint;
-        CGPoint wantPosition = focusPanel ? focusPosition : source.position;
-        if (focusPanel) binding.glass.layer.anchorPoint = CGPointMake(0.5,0.5);
-        if (!CGPointEqualToPoint(binding.glass.layer.position, wantPosition)) binding.glass.layer.position = wantPosition;
+        if (!CGPointEqualToPoint(binding.glass.layer.position, source.position)) binding.glass.layer.position = source.position;
         if (!CATransform3DEqualToTransform(binding.glass.layer.transform, source.transform)) binding.glass.layer.transform = source.transform;
         [CATransaction commit];
     }];
@@ -1878,9 +1874,71 @@ static void C27MediaClockAttach(UIView *media) {
 // jumped to the full panel. Couple it to the same native clock as Now
 // Playing so bounds/position/cornerRadius mirror frame-for-frame and the
 // pill-to-panel radius transitions with the native animation, no jump.
+
+// Focus expand delay: the native animation may not land on _background's
+// layer (container/constraint driven), so clock mirroring misses it and
+// the plate only caught up on the 150ms coalesced refresh. Follow the
+// focus view's presentation height every frame while in flight instead.
+static CADisplayLink *c27FocusLink;
+static __weak UIView *c27FocusFollowing;
+static NSUInteger c27FocusSettledFrames;
+@interface C27FocusFrameObserver : NSObject
+- (void)tick:(CADisplayLink *)link;
+@end
+static void C27FocusSyncPresentation(UIView *focus) {
+    UIView *anchor=C27GlassIvar(focus,"_background");
+    C27GlassBinding *b=anchor ? objc_getAssociatedObject(anchor,&bindingKey) : nil;
+    if (!b || !b.glass.superview || b.inside) return;
+    CALayer *pres=focus.layer.presentationLayer ?: focus.layer;
+    if (!C27GlassFiniteRect(pres.bounds)) return;
+    CGRect panelBounds; CGPoint panelPosition;
+    BOOL panel=C27FocusPanelGeometry(b,&panelBounds,&panelPosition);
+    CGFloat width=panel ? panelBounds.size.width : pres.bounds.size.width;
+    CGFloat height=MIN(pres.bounds.size.height, panel ? panelBounds.size.height : pres.bounds.size.height);
+    if (width<2 || height<2) return;
+    CGRect bounds=(CGRect){CGPointZero,{width,height}};
+    CGPoint center=panel ? CGPointMake(panelPosition.x,
+        panelPosition.y-(panelBounds.size.height-height)*0.5)
+        : [b.glass.superview convertPoint:CGPointMake(CGRectGetMidX(focus.bounds),CGRectGetMidY(focus.bounds)) fromView:focus];
+    CGFloat radius=anchor.layer.cornerRadius>0 ? anchor.layer.cornerRadius : C27GlassNativeRadius(anchor);
+    if (radius>width*0.5) radius=width*0.5;
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    b.glass.layer.anchorPoint=CGPointMake(0.5,0.5);
+    b.glass.layer.position=center;
+    [b.glass followTransitionBounds:bounds radius:radius];
+    [CATransaction commit];
+}
+@implementation C27FocusFrameObserver
+- (void)tick:(CADisplayLink *)link {
+    if (link!=c27FocusLink) return;
+    UIView *focus=c27FocusFollowing;
+    if (!focus || !focus.window) { [link invalidate]; c27FocusLink=nil; c27FocusFollowing=nil; return; }
+    C27FocusSyncPresentation(focus);
+    UIView *anchor=C27GlassIvar(focus,"_background");
+    BOOL flying=C27GlassChainInFlight(focus) || (anchor && C27GlassChainInFlight(anchor));
+    c27FocusSettledFrames=flying ? 0 : c27FocusSettledFrames+1;
+    if (c27FocusSettledFrames>=2) {
+        [link invalidate]; c27FocusLink=nil; c27FocusFollowing=nil; c27FocusSettledFrames=0;
+        C27FocusSyncPresentation(focus);
+        C27GlassBinding *b=anchor ? objc_getAssociatedObject(anchor,&bindingKey) : nil;
+        [b.glass endTransitionGeometry];
+    }
+}
+@end
+static void C27FocusFollowPresentation(UIView *focus) {
+    if (!NSThread.isMainThread || !C27GlassIs(focus,"C27FocusView") || !focus.window) return;
+    C27FocusSyncPresentation(focus);
+    if (c27FocusLink && c27FocusFollowing==focus) return;
+    [c27FocusLink invalidate];
+    c27FocusFollowing=focus; c27FocusSettledFrames=0;
+    c27FocusLink=[CADisplayLink displayLinkWithTarget:[C27FocusFrameObserver new] selector:@selector(tick:)];
+    if (@available(iOS 15.0, *)) c27FocusLink.preferredFrameRateRange=CAFrameRateRangeMake(80,120,120);
+    [c27FocusLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+}
 static void C27FocusClockAttach(UIView *focus) {
     if (!NSThread.isMainThread || !C27GlassIs(focus, "C27FocusView")) return;
     C27GlassClockAttachAnchor(C27GlassIvar(focus, "_background"));
+    C27FocusFollowPresentation(focus);
 }
 
 // The native animator changes _material geometry in NowPlaying layout. Prefer
