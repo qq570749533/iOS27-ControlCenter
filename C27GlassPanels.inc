@@ -10,22 +10,16 @@ static BOOL C27PanelFits(UIView *v, UIView *card) {
 }
 
 static UIView *C27PanelSurface(UIViewController *vc, UIView *card) {
-    BOOL owned=C27GlassIs(vc,"C27DSController") || C27GlassIs(vc,"C27CRPanel") ||
-               C27GlassIs(vc,"C27SIMPanelController"); // lazy class in Vendor CCSIM.bundle
-    UIView *source=owned ? C27GlassIvar(vc,"_material") : nil;
-    if (owned && (![source isKindOfClass:UIView.class] || source.superview!=card)) return nil;
+    (void)vc;
     UIView *previous=nil, *found=nil;
     for (UIView *v in card.subviews) {
         if ([v isKindOfClass:C27GlassView.class]) continue;
         // _C27RestyleMenu (arm64e 0x8d2d4) inserts modulesSheer immediately
         // above the old full-card MTMaterialView, then hides the old view.
-        BOOL clone=previous.hidden && C27GlassIsMaterial(previous) &&
-            (!owned || previous==source) && C27PanelFits(previous,card);
-        if (!v.hidden && (v==source || clone) && C27PanelFits(v,card) &&
+        BOOL clone=previous.hidden && C27GlassIsMaterial(previous) && C27PanelFits(previous,card);
+        if (!v.hidden && clone && C27PanelFits(v,card) &&
             !v.interactions.count && !v.gestureRecognizers.count && !v.isAccessibilityElement) {
-            BOOL plain=v==source && v.class==UIView.class && !v.userInteractionEnabled &&
-                !v.subviews.count && !v.layer.sublayers.count && !v.layer.contents;
-            if (plain || C27GlassDedicatedMaterial(v)) {
+            if (C27GlassDedicatedMaterial(v)) {
                 if (found) return nil; // ambiguous under a different presenter version
                 found=v;
             }
