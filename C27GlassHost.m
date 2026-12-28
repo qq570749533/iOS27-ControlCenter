@@ -496,6 +496,25 @@ static void C27GlassInstallEditBorders(void) {
 // segments but mask it to the outer rim ring, so the four-edge highlight
 // shows over the segments while the centre (segments, label, glyph) stays
 // untouched. The glass view itself never takes touches.
+
+// Focus expanded panel: _background can stop short of the option rows
+// (glass covered only down to the first option, later rows outside).
+// When the enclosing C27FocusView is taller than the anchor, the plate
+// must span the focus view's full bounds in glass-superview coordinates.
+static BOOL C27FocusPanelGeometry(C27GlassBinding *b, CGRect *boundsOut, CGPoint *positionOut) {
+    if (!b || !b.anchor || !b.glass.superview) return NO;
+    UIView *focus=nil;
+    for (UIView *v=b.anchor; v; v=v.superview) if (C27GlassIs(v,"C27FocusView")) { focus=v; break; }
+    if (!focus && C27GlassIs(b.module,"C27FocusView")) focus=b.module;
+    if (!focus || !C27GlassFiniteRect(focus.bounds)) return NO;
+    CGRect inGlass=[b.glass.superview convertRect:focus.bounds fromView:focus];
+    if (!C27GlassFiniteRect(inGlass)) return NO;
+    CGRect anchorInGlass=[b.glass.superview convertRect:b.anchor.bounds fromView:b.anchor];
+    if (inGlass.size.height <= anchorInGlass.size.height + 1.0) return NO;
+    if (boundsOut) *boundsOut=(CGRect){CGPointZero,inGlass.size};
+    if (positionOut) *positionOut=CGPointMake(CGRectGetMidX(inGlass),CGRectGetMidY(inGlass));
+    return YES;
+}
 static void C27GlassSyncRimFront(C27GlassBinding *b) {
     if (!b || !b.rimFront || !b.glass.superview) return;
     UIView *parent=b.glass.superview;
@@ -519,12 +538,12 @@ static void C27GlassSyncRimFront(C27GlassBinding *b) {
     // glow the segments used to cover.
     CGRect local=(CGRect){CGPointZero,bounds.size};
     CGRect outer=CGRectInset(local,-4,-4);
-    CGRect inner=CGRectInset(local,5,5);
+    CGRect inner=CGRectInset(local,3,3);
     UIBezierPath *path=[UIBezierPath bezierPathWithRoundedRect:outer
                                                   cornerRadius:radius+4];
     if (C27GlassFiniteRect(inner))
         [path appendPath:[UIBezierPath bezierPathWithRoundedRect:inner
-                                                     cornerRadius:MAX(radius-5,0)]];
+                                                     cornerRadius:MAX(radius-3,0)]];
     b.rimMask.frame=local;
     b.rimMask.path=path.CGPath;
     b.rimMaskBounds=bounds;
@@ -636,6 +655,14 @@ static void C27GlassBind(UIView *anchor, UIView *module, BOOL replace, BOOL insi
         if (!CGRectEqualToRect(b.glass.bounds,anchor.bounds)) b.glass.bounds=anchor.bounds;
         if (!CGPointEqualToPoint(b.glass.layer.position,anchor.layer.position)) b.glass.layer.position=anchor.layer.position;
         if (b.glass.layer.zPosition!=anchor.layer.zPosition) b.glass.layer.zPosition=anchor.layer.zPosition;
+    }
+    if (!inside) {
+        CGRect focusBounds; CGPoint focusPosition;
+        if (C27FocusPanelGeometry(b,&focusBounds,&focusPosition)) {
+            b.glass.layer.anchorPoint=CGPointMake(0.5,0.5);
+            if (!CGRectEqualToRect(b.glass.bounds,focusBounds)) b.glass.bounds=focusBounds;
+            if (!CGPointEqualToPoint(b.glass.layer.position,focusPosition)) b.glass.layer.position=focusPosition;
+        }
     }
     CGFloat nativeRadius=corner;
     if (nativeRadius<=0) nativeRadius=C27GlassNativeRadius(anchor);
@@ -1685,7 +1712,9 @@ static void C27MediaClockSyncModel(C27MediaNativeClock *clock, BOOL keepTransiti
     if (!clock || clock.writing || !binding || !source || binding.inside ||
         !binding.anchor.superview || binding.anchor.superview != binding.glass.superview) return;
     CGRect bounds = source.bounds;
+    CGPoint focusPosition; BOOL focusPanel=C27FocusPanelGeometry(binding,&bounds,&focusPosition);
     CGFloat radius = source.cornerRadius > 0 ? source.cornerRadius : C27GlassNativeRadius(binding.anchor);
+    if (focusPanel && radius > bounds.size.width*0.5) radius = bounds.size.width*0.5;
     if (!C27GlassFiniteRect(bounds) || !isfinite(radius) || radius < 0 ||
         !isfinite(source.position.x) || !isfinite(source.position.y) ||
         !C27SliderAffineFinite(source.transform)) return;
@@ -1721,7 +1750,9 @@ static void C27MediaClockSyncModel(C27MediaNativeClock *clock, BOOL keepTransiti
         if (binding.glass.layer.timeOffset != source.timeOffset) binding.glass.layer.timeOffset = source.timeOffset;
         if (binding.glass.layer.beginTime != source.beginTime) binding.glass.layer.beginTime = source.beginTime;
         if (!CGPointEqualToPoint(binding.glass.layer.anchorPoint, source.anchorPoint)) binding.glass.layer.anchorPoint = source.anchorPoint;
-        if (!CGPointEqualToPoint(binding.glass.layer.position, source.position)) binding.glass.layer.position = source.position;
+        CGPoint wantPosition = focusPanel ? focusPosition : source.position;
+        if (focusPanel) binding.glass.layer.anchorPoint = CGPointMake(0.5,0.5);
+        if (!CGPointEqualToPoint(binding.glass.layer.position, wantPosition)) binding.glass.layer.position = wantPosition;
         if (!CATransform3DEqualToTransform(binding.glass.layer.transform, source.transform)) binding.glass.layer.transform = source.transform;
         [CATransaction commit];
     }];
