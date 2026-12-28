@@ -258,6 +258,19 @@ static BOOL C27SliderAlignLayer(UIView *slider, C27SliderSelection *selection, B
     }
     // Only mutate the hierarchy after a complete sample in the destination
     // parent's coordinate space has been validated.
+    // Stepped rim-front plate must align with the slider body itself, not
+    // the offset material anchor, or a second offset outline shows beside
+    // the segments. Host is normally the slider; convert when it is not.
+    if (valid && binding.rimFront && !binding.inside && C27GlassFiniteRect(slider.bounds)) {
+        CGRect inHost=[host convertRect:slider.bounds fromView:slider];
+        if (C27GlassFiniteRect(inHost) &&
+            CATransform3DEqualToTransform(slider.layer.transform,CATransform3DIdentity)) {
+            bounds=(CGRect){CGPointZero,inHost.size};
+            anchorPoint=CGPointMake(0.5,0.5);
+            position=CGPointMake(CGRectGetMidX(inHost),CGRectGetMidY(inHost));
+            transform=CATransform3DIdentity;
+        }
+    }
     if (valid) valid=C27SliderRehomeGlass(binding,anchor);
     if (valid) {
         CGRect geometry=binding.inside ? (CGRect){CGPointZero,bounds.size} : bounds;
