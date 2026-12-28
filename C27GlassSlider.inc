@@ -644,6 +644,10 @@ static void C27SliderSyncHook(UIView *slider) {
     UIView *root=C27GlassIvar(C27FiveLiveShell(),"_root");
     if (!root || ![slider isDescendantOfView:root]) return;
     C27PillSyncSliderView(slider);
+    // r6: stepped body clip + segment masks straight from layoutSubviews,
+    // independent of binding/selection state.
+    if (C27GlassIs(slider,"CCUISteppedSliderView"))
+        C27PillUpdateSteppedSliderMasks(slider,NO);
     C27SliderSelection *selection=objc_getAssociatedObject(slider,&c27SliderSelectionKey);
     if (!selection.binding || selection.binding.sliderOwner!=slider ||
         C27SliderBackgroundChanged(slider,selection.binding)) {
@@ -693,8 +697,11 @@ static void C27GlassInstallSliders(void) {
         Class cls=objc_getClass(classes[i]);
         if (!cls) continue;
         Class sup=class_getSuperclass(cls);
+        // r6: CCUISteppedSliderView may inherit layoutSubviews; the old
+        // override-only guard then never installed its hook, so no
+        // layout-time sync (masks, rim, binding) ever ran for Text Size.
         if (!installed[i][0] && C27HookCanInstall(cls,layoutSel,"v",@[]) &&
-            (!sup || class_getInstanceMethod(cls,layoutSel)!=class_getInstanceMethod(sup,layoutSel))) {
+            (!sup || i==3 || class_getInstanceMethod(cls,layoutSel)!=class_getInstanceMethod(sup,layoutSel))) {
             installed[i][0]=YES;
             MSHookMessageEx(cls,layoutSel,layoutHooks[i],&c27SliderLayoutOriginal[i]);
         }
