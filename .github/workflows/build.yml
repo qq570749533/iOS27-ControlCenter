@@ -11,10 +11,11 @@ concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
 permissions:
-  contents: write
+  contents: read
 jobs:
   build:
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Check reviewed source
@@ -60,7 +61,8 @@ jobs:
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
           mkdir -p build dist
           SRC_OZ=(Tweak.m C27Symbols27.m C27IOS27Experience.m C27GlassHost.m C27FiveConfig.m C27FiveModules.m C27FiveEditor.m C27NativeLayoutRestore.m C27PowerMenu.m C27GlyphSources.m C27PressDriver.m C27Localization.m C27UptimeFix.m)
-          for ARCH in arm64 arm64e; do
+          build_arch() {
+            ARCH="$1"
             xcrun --sdk iphoneos clang -fobjc-arc -fblocks -O2 \
               -Werror=implicit-function-declaration -Werror=objc-method-access \
               -Werror=incompatible-pointer-types -Werror=incompatible-function-pointer-types \
@@ -85,7 +87,10 @@ jobs:
             xcrun strip -x "build/C27PowerHelper-${ARCH}"
             codesign --force --sign - --timestamp=none --identifier C27PowerHelper --entitlements Resources/C27PowerHelper.entitlements "build/C27PowerHelper-${ARCH}"
             codesign --verify --strict "build/C27PowerHelper-${ARCH}"
-          done
+          }
+          build_arch arm64 & PID64=$!
+          build_arch arm64e & PID64E=$!
+          wait $PID64; wait $PID64E
           # Rootless iphoneos-arm64 must carry Fat (arm64 + arm64e) slices so both A11 (palera1n)
           # and A12+ (Dopamine, where SpringBoard runs arm64e) load natively; RootHide stays thin arm64e.
           lipo -create build/C27ConnectivityFive-arm64.dylib build/C27ConnectivityFive-arm64e.dylib -output build/C27ConnectivityFive-arm64.fat.dylib
