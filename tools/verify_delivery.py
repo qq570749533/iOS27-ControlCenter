@@ -12,6 +12,8 @@ from pathlib import Path
 from package import (
     BASELINES,
     CONFLICT_PACKAGE_IDS,
+    DROP_TOP_SYMBOLS,
+    KEEP_PACKAGE_DIRS,
     PACKAGE_ID,
     PACKAGE_NAME,
     ROOT,
@@ -65,18 +67,14 @@ def verify():
                         assert not FORBIDDEN_C18_RE.findall(content), f"Forbidden C18 in {name}"
 
             app_sup = prefix + "Library/Application Support/ControlCenter27/"
-            # Verify Strings.plist is Chinese-only
-            strings_plist = plistlib.loads(data[app_sup + "AVControls27.bundle/Strings.plist"][1])
-            assert strings_plist and all(str(k).lower().startswith("zh") for k in strings_plist), list(strings_plist.keys())
 
-            # Verify all 4 layers of iOS 27.3 assets
-            pkg27_manifest = json.loads((ROOT / "Resources/Packages27/manifest.json").read_text(encoding="utf-8"))
-            for ca_name, meta in pkg27_manifest["packages"].items():
-                for rel, sha in meta["files"].items():
-                    if rel.lower().endswith((".eps", ".ai")):
-                        continue
-                    key = app_sup + "Packages/" + ca_name + "/" + rel
-                    assert key in data and hashlib.sha256(data[key][1]).hexdigest() == sha, key
+            # Packages/ keeps only Brightness.ca; all other baseline + overlay animations are absent.
+            pkg_prefix = app_sup + "Packages/"
+            kept_pkg = sorted({
+                n[len(pkg_prefix):].split("/", 1)[0]
+                for n in data if n.startswith(pkg_prefix)
+            })
+            assert kept_pkg == list(KEEP_PACKAGE_DIRS), kept_pkg
             for fn in ("moduleFill.visualstyleset", "moduleStroke.visualstyleset"):
                 key = app_sup + "Materials.bundle/" + fn
                 assert data[key][1] == (ROOT / "Resources/Materials27" / fn).read_bytes(), key
@@ -84,6 +82,8 @@ def verify():
             assert len(specs) == 65
             for item in specs:
                 rel = item["rel_path"]
+                if rel in DROP_TOP_SYMBOLS:
+                    continue
                 key = app_sup + "Symbols/" + rel
                 expected = (ROOT / "build/Glyphs27Out/SymbolsReplacement" / rel).read_bytes()
                 assert data[key][1] == expected, key

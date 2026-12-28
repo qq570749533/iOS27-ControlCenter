@@ -65,8 +65,9 @@ XZ_FILTERS = [{"id": lzma.FILTER_LZMA2, "preset": 9 | lzma.PRESET_EXTREME,
 
 
 def is_non_chinese_lproj(name: str) -> bool:
+    keep = {"zh_cn.lproj", "zh-hans.lproj"}
     for part in name.strip("/").split("/"):
-        if part.lower().endswith(".lproj") and not part.lower().startswith("zh"):
+        if part.lower().endswith(".lproj") and part.lower() not in keep:
             return True
     return False
 
@@ -88,13 +89,51 @@ THIRD_PARTY_BUNDLES = (
     "CCBadgeClear.bundle", "CCCellularRateModule.bundle", "CCRespring.bundle",
     "CCSIM.bundle", "CCSwitchDataModule.bundle", "CCVPN.bundle", "UptimeModule.bundle",
 )
+# Baseline connectivity module shells: verified on-device that dropping the bundle
+# (Mach-O shell + Info.plist + localization strings) leaves the five-slot modules
+# working; the real view controllers live in the baseline main dylib.
+CC27_CONNECTIVITY_BUNDLES = (
+    "AirDropModule.bundle", "BluetoothModule.bundle", "Connectivity2Module.bundle",
+    "OpenAppControl.bundle", "PersonalHotspotControl.bundle", "ShortcutsControl.bundle",
+    "ToggleAirplaneMode.bundle", "ToggleCellularData.bundle", "TranslateControl.bundle",
+    "VPNModule.bundle", "WiFiModule.bundle",
+)
 REMOVED_HELPERS = ("CCCellularRateTool", "CCSIMTool")
+# Yandex Music favorite bridge: filter only targets ru.yandex.mobile.music, no source
+# reference; its dylib, plist and Favorite.ca animation are baseline leftovers.
+DROP_DYLIB_FILES = ("ControlCenter18Favorite.dylib", "ControlCenter18Favorite.plist")
+# Packages/ keeps only Brightness.ca; every other baseline animation (including the
+# overlay-injected 27.3 .ca set) is dropped per on-device test.
+KEEP_PACKAGE_DIRS = ("Brightness.ca",)
+# Top-level Symbols/ baseline bitmaps to drop; Controls/ subdirectory glyphs stay.
+DROP_TOP_SYMBOLS = (
+    "cellularbars_17_4_2@3x.png",
+    "music.square.stack.fill_17_regular_m@3x.png",
+    "network.connected.to.line.below.fill_25.5_6_2@3x.png",
+)
+# Icon for the removed CCSwitchDataModule: its bundle is dropped, only the retained
+# probe branch still looks up the glyph; the asset is a dead leftover.
+# C18ChineseDisplay.plist is the dynamic display-string translation table; on-device
+# test shows module titles stay Chinese via the built-in title map + Localization strings.
+DROP_DYLIB_RESOURCES = ("C18DataSwitchGlyph.png", "C27DataSwitchGlyph.png",
+                        "C18ChineseDisplay.plist", "C27ChineseDisplay.plist")
+# Baseline module bundles/dirs verified removable on-device: Focus, FocusUI, HearingAids,
+# Home, AVControls and WiFi glyphs. Controls27, DeviceGlyphs and ControlGlyphs27.json stay.
+DROP_APP_SUPPORT_DIRS = (
+    "AVControls18.bundle", "Focus18.bundle", "FocusUIModule18.bundle",
+    "HearingAidsModule18.bundle", "Home", "WiFi18",
+)
 
 
 def should_drop_baseline_entry(name: str) -> bool:
     if slim_remove(name):
         return True
     if is_non_chinese_lproj(name):
+        return True
+    # Empty trees left behind after bundled helpers and third-party CC bundles are dropped.
+    norm = name.strip("/").removeprefix("var/jb/")
+    if norm in ("usr/bin", "usr/local/bin", "usr/local",
+                 "Library/ControlCenter", "Library/ControlCenter/Bundles"):
         return True
     low = name.lower()
     if "/library/controlcenter/bundles/cpumagicccbundle.bundle" in ("/" + low):
@@ -111,8 +150,27 @@ def should_drop_baseline_entry(name: str) -> bool:
         bi = parts.index("Bundles")
         if bi + 1 < len(parts) and parts[bi + 1] in THIRD_PARTY_BUNDLES:
             return True
+        if bi + 1 < len(parts) and parts[bi + 1] in CC27_CONNECTIVITY_BUNDLES:
+            return True
     if "bin" in parts and parts[-1].split(".")[0] in REMOVED_HELPERS:
         return True
+    if parts[-1] in DROP_DYLIB_FILES:
+        return True
+    if parts[-1] in DROP_DYLIB_RESOURCES:
+        return True
+    if "ControlCenter18" in parts:
+        ai = parts.index("ControlCenter18")
+        if ai + 1 < len(parts) and parts[ai + 1] in DROP_APP_SUPPORT_DIRS:
+            return True
+    if "Packages" in parts:
+        pi = parts.index("Packages")
+        if pi + 1 < len(parts) and parts[pi + 1] not in KEEP_PACKAGE_DIRS:
+            return True
+    if "Symbols" in parts and parts[-1] in DROP_TOP_SYMBOLS:
+        si = parts.index("Symbols")
+        # Only top-level Symbols/<file>; leave Symbols/Controls/ intact.
+        if si + 1 < len(parts) and parts[si + 1] not in ("Controls",):
+            return True
     return False
 
 
@@ -339,7 +397,6 @@ def transform_baseline_to_c27_zh(raw_data, prepared_by_new_name):
 def overlay_ios27_assets(entries, prefix):
     """Overlay verified iOS 27.3 .ca animations, CoreMaterial visual styles, and 4-bit SF Symbols 8 atlas."""
     app_support = prefix + "Library/Application Support/ControlCenter27/"
-    pkg_base = app_support + "Packages/"
     mat_base = app_support + "Materials.bundle/"
     sym_base = app_support + "Symbols/"
     sym27_base = app_support + "Symbols27/"
@@ -347,29 +404,12 @@ def overlay_ios27_assets(entries, prefix):
     touched = set()
     removed = set()
 
-    # 1. Replace 27.3 .ca animation packages (both top-level and module-nested duplicates)
+    # 1. Per on-device test, Packages/ keeps only Brightness.ca; the 27.3 overlay
+    #    animation set is not injected. (Manifest retained as source record.)
     pkg27_root = ROOT / "Resources/Packages27"
     pkg27_manifest = json.loads((pkg27_root / "manifest.json").read_text(encoding="utf-8"))
     for ca_name, meta in sorted(pkg27_manifest["packages"].items()):
-        ca_dir = pkg27_root / ca_name
-        targets = [pkg_base + ca_name]
-        for existing in list(entries.keys()):
-            if existing.startswith(pkg_base) and existing.endswith("/" + ca_name) and entries[existing][0].isdir():
-                if existing not in targets:
-                    targets.append(existing)
-        for target_root in targets:
-            prefix_slash = target_root + "/"
-            for existing in list(entries.keys()):
-                if existing.startswith(prefix_slash):
-                    del entries[existing]
-                    removed.add(existing)
-            touched |= ensure_dir(entries, target_root)
-            for rel, expected_sha in sorted(meta["files"].items()):
-                if rel.lower().endswith((".eps", ".ai")):
-                    continue
-                raw = (ca_dir / rel).read_bytes()
-                assert hashlib.sha256(raw).hexdigest() == expected_sha, f"{ca_name}/{rel}"
-                touched |= put_file(entries, target_root + "/" + rel, raw, mode=0o644)
+        continue
 
     # 2. Replace 27.3 CoreMaterial visual style sets
     mat27_root = ROOT / "Resources/Materials27"
@@ -389,6 +429,8 @@ def overlay_ios27_assets(entries, prefix):
     assert len(specs) == 65
     for item in specs:
         rel = item["rel_path"]
+        if rel in DROP_TOP_SYMBOLS:
+            continue
         raw = (sym_repl_dir / rel).read_bytes()
         assert raw[:8] == b"\x89PNG\r\n\x1a\n", rel
         dst = sym_base + rel
