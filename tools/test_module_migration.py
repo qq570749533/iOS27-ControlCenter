@@ -22,7 +22,12 @@ for ident in removed+['netskao.tinymediaaudio']:
  for suffix in ('','#2','#10','#9999999999999999999999'):assert matches(ident+suffix)
  for suffix in ('#','#-2','#2a','#2#3','#２'):assert not matches(ident+suffix)
  assert ident not in source and ident not in header
-for ident in kept+['com.apple.control-center.CameraModule','com.ning.ios27.controlcenter27.connectivity2']:
+# Baseline kept records are historical only; the seven third-party bundles ship
+# removed, so their identifiers need not appear in current source. System builtins
+# below still must be referenced by the config source.
+for ident in kept:
+ for suffix in ('','#2','#10'):assert not matches(ident+suffix)
+for ident in ['com.apple.control-center.CameraModule','com.ning.ios27.controlcenter27.connectivity2']:
  for suffix in ('','#2','#10'):assert not matches(ident+suffix)
  assert ident in source
 assert 'if (pruned) { s=[clean copy]; C27FiveWrite(m,s); }' in source

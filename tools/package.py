@@ -82,6 +82,15 @@ def slim_remove(name: str) -> bool:
     )
 
 
+# Companion CLI helpers and third-party bundles are excluded at packaging time
+# (no independent Mach-O, Info.plist, icon, localization or roothidepatch survives).
+THIRD_PARTY_BUNDLES = (
+    "CCBadgeClear.bundle", "CCCellularRateModule.bundle", "CCRespring.bundle",
+    "CCSIM.bundle", "CCSwitchDataModule.bundle", "CCVPN.bundle", "UptimeModule.bundle",
+)
+REMOVED_HELPERS = ("CCCellularRateTool", "CCSIMTool")
+
+
 def should_drop_baseline_entry(name: str) -> bool:
     if slim_remove(name):
         return True
@@ -96,6 +105,13 @@ def should_drop_baseline_entry(name: str) -> bool:
         low.endswith("/spokennotifications_fill 1.pdf") or
         low.endswith("/spokennotifications_fill 2.pdf")
     ):
+        return True
+    parts = name.strip("/").split("/")
+    if "Bundles" in parts:
+        bi = parts.index("Bundles")
+        if bi + 1 < len(parts) and parts[bi + 1] in THIRD_PARTY_BUNDLES:
+            return True
+    if "bin" in parts and parts[-1].split(".")[0] in REMOVED_HELPERS:
         return True
     return False
 

@@ -178,7 +178,7 @@ def verify():
             # - RootHide (arm64e): thin single-slice arm64e (0x80000002)
             # - Rootless (arm64): Fat (arm64 0x0 + arm64e 0x80000002) on all binaries (except single-slice CCSIMTool/CCSwitchDataModule)
             all_machos = [n for n, (i, c) in sorted(data.items()) if i.isfile() and c and is_macho(c)]
-            assert len(all_machos) >= 28, f"Expected >=28 Mach-O binaries, got {len(all_machos)}"
+            assert len(all_machos) >= 17, f"Expected >=17 Mach-O binaries, got {len(all_machos)}"
             programs = []
             for index, name in enumerate(all_machos):
                 content = data[name][1]

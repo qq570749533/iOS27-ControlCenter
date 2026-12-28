@@ -10,7 +10,7 @@
     "C27EditHandleMath.h": "afa50e8146de27f653c7b7bc31d6219af29f46c25b3759e5fda263f34bdb43f8",
     "C27FillMaskAnimation.h": "fdb68f14515a16ee8c9ce1b286149d593bdd7358b8449189b727097fb720159f",
     "C27Five.h": "e7d9f5d479b3dbb10c2c7f5912dcc7b6b7346a05692ad5ba84443fcf91051605",
-    "C27FiveConfig.m": "189cadcf822a71494f26a938dfcd3bd5a6f088bb33b96e0920f89e7d9f991ab1",
+    "C27FiveConfig.m": "9aedc905d3e5bf35ecc7eabe94a23153b8669c3229b5ec34386d6113dfc5328b",
     "C27FiveEditor.m": "1ee60044aa9e367a10373f3f08ffd9cfa65294f7ca157b258fd21e568becdee6",
     "C27FiveModules.m": "0e6659571e2d163ad9bc3f5c34f8a1257609cb3a013648844a93570cdb15a2d7",
     "C27GaussianBackdrop.h": "4dffdbe9304fc9d3a9f01d6da87ed4feb1ae571d387763d31194b58e6b72ea56",
@@ -137,11 +137,11 @@
     "tools/fixtures/controlcenter-settings-17.2.1-abi.json": "0c8e8e1e839f52a103eacc3c0fe0b4bb2c1fc7df70dc0a615832399c89b50b0e",
     "tools/import_27_assets.py": "9e359c77c443fa35450b0c471ce2942f83ba8c6314944cb85f97e57a6cf0bfd3",
     "tools/macho_layout.py": "a0cb96f31b5b4d191b1854183bb96d05f438e206105cd4efe47131b2fe75b0e4",
-    "tools/package.py": "9502be7cd99beda3ee533994853304152e0a6d8d0f5f964aca051f97dae661e0",
+    "tools/package.py": "ea32b1b58d87c2a061c02b7792daa348506f944bc80b525e216f36e52db813d8",
     "tools/patch_macho_c27.py": "b5bf6f6ac04c8ada4d39b2139782674fb1667d038f162fd91b64ed342ba322bf",
     "tools/prepare_core.py": "9a0da5c31aca46fa6b521819e817659e20afc410b0dfbb34b49865cf60f768bc",
     "tools/render_27_glyphs.m": "76d93445da8b89f8ed9f718cb20f22407783ca63185215351a4d1a2b743924be",
-    "tools/retained_modules.py": "b53e78c342bebf6530fbb42a97172be0fdd2899b4d65706889229d1974a0fc74",
+    "tools/retained_modules.py": "3cfb8c829ad8bbd055f87882b29230afbe0661316141032fe77717cb56d800c1",
     "tools/sileo_icon.py": "808630fd4f72fa2334659fba90552663805dc024b8a9ef962a2d04f78a734612",
     "tools/slice_27_glyphs.py": "3b7245e41f6f83b7e35826458b9742dd5209cd4da3a4fd2632881a9b38a1a226",
     "tools/test_27_assets.py": "47f2de1ef937a2f02c374abca048c7b7faa46874ae921b3c20ffcec8c69892d6",
@@ -153,7 +153,7 @@
     "tools/test_glass_options.py": "10beae457e64494ff307e7739c51d6086ad905a1e7b2a9c4fec5ee660ba2b31a",
     "tools/test_glass_performance.py": "f24b2a92cde42cf3e7d9bad143ff1dfdc9ec091564868afb1528a4fc4211141f",
     "tools/test_glass_scope.py": "24d1f68f49cb4befd218eb1fe72c3383250cb4aa989218f158214deaac1b399d",
-    "tools/test_module_migration.py": "c989303eefb5f2d542e4a2c4aa421b885720c4ea9a29b80e9fa2199183733f16",
+    "tools/test_module_migration.py": "67a309ba9e5bf8b5dbc278ed3baa9767732124cd3891e72fe160693be4b03283",
     "tools/test_native_access.py": "7d2384231207f6c4229b8e223b7f1b5522b7cba5e6bc50c1846a2e81af8e3541",
     "tools/test_native_install.py": "8c234b71945210535f77ed8d8645cdc603e19d81a05764cbe0ac9b126cf8b744",
     "tools/test_pill_radius.py": "6f3125511b80237b5bf11ae4caf2196a5ed01d292e90e80556d7cf1b2edc1241",
@@ -168,6 +168,6 @@
     "tools/test_slider_ownership.py": "36fa45b50895b675b77bf84eb96cb2b1d04bc51aac63a5a134d9637631511df5",
     "tools/test_slider_transition.py": "83de29d54cc498d226ad63feec4f8e22de9aa8d983c9d47321f6a0b3a08a24c8",
     "tools/test_transition_raster.py": "f09c23352c6657674a95cecb59ccedfff315e821b68f402cf91568f91d56d29c",
-    "tools/verify_delivery.py": "e1e3199ec95c773183cd9626f8f4361a42c1d65e1dd805776cd180f991148597"
+    "tools/verify_delivery.py": "8552d828d3bc138e07e4d6ddcc6b8ec5abc23ccf6f05c083f908b7f218f045e2"
   }
 }
