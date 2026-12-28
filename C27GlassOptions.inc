@@ -8,6 +8,7 @@ static char c27OptionColorKey, c27OptionRegistryKey;
 @property(nonatomic,weak) C27GlassBinding *binding;
 @property(nonatomic,strong) UIColor *saved;
 @property(nonatomic) BOOL material;
+@property(nonatomic) BOOL explicitRing;
 - (void)restore;
 @end
 @implementation C27OptionColorLease
@@ -124,16 +125,20 @@ static BOOL C27OptionEligible(C27OptionColorLease *lease) {
     BOOL expanded=!isRound && C27OptionExpandedSlider(v);
     BOOL isCapsule=!isRound && (expanded || C27OptionCapsuleSlider(v));
     if (!lease.owner || !C27OptionRootAttached(lease.root,lease.owner) ||
-        !C27OptionAvailable(v,lease.root,lease.scope) || (!isRound && !isCapsule) ||
+        !C27OptionAvailable(v,lease.root,lease.scope) ||
+        (!isRound && !isCapsule && !lease.explicitRing) ||
         C27OptionInsideHearing(v)) return NO;
     if (lease.material) {
         C27GlassBinding *b=lease.binding;
-        return C27GlassDedicatedMaterial(v) && (!v.layer.mask ||
+        // RingVolume's track material carries a native capsule layer.mask;
+        // the explicit path replaces it (restored on detach) instead of
+        // being vetoed into a flat dark rail.
+        return C27GlassDedicatedMaterial(v) && (!v.layer.mask || lease.explicitRing ||
             (b.ownsMask && v.layer.mask==b.blank));
     }
     // An explicit background child must remain paint-only. A control or
     // custom capsule slider may keep its native glyphs, labels, fill and gestures intact.
-    if (![v isKindOfClass:UIControl.class] && !isCapsule) {
+    if (![v isKindOfClass:UIControl.class] && !isCapsule && !lease.explicitRing) {
         if ((v.class!=UIView.class && !C27GlassIs(v,"MTMaterialView")) ||
             v.gestureRecognizers.count || v.interactions.count || v.isAccessibilityElement) return NO;
         for (UIView *child in v.subviews) {
@@ -144,7 +149,8 @@ static BOOL C27OptionEligible(C27OptionColorLease *lease) {
     BOOL owned=lease.saved && [v.backgroundColor isEqual:UIColor.clearColor];
     // An expanded slider's track may be light gray rather than dark; its
     // structural match is strong enough to lease (and restore) that color.
-    return (C27SliderDarkBase(v) || owned || expanded) && !v.layer.mask &&
+    return (C27SliderDarkBase(v) || owned || expanded || lease.explicitRing) &&
+        (!v.layer.mask || lease.explicitRing) &&
         !v.layer.contents && !v.layer.filters.count && !v.layer.compositingFilter;
 }
 static void C27OptionRelease(C27OptionColorLease *lease) {
@@ -171,6 +177,7 @@ static void C27OptionRelease(C27OptionColorLease *lease) {
 }
 @end
 static void C27OptionPlate(UIView *v,UIView *owner,UIView *root,UIView *scope,BOOL material,
+                           BOOL explicitRing,
                            NSMutableSet<UIView *> *seen,NSMutableSet<UIView *> *current) {
     C27OptionColorLease *lease=objc_getAssociatedObject(v,&c27OptionColorKey);
     C27GlassBinding *old=objc_getAssociatedObject(v,&bindingKey);
@@ -181,6 +188,7 @@ static void C27OptionPlate(UIView *v,UIView *owner,UIView *root,UIView *scope,BO
     }
     if (!lease) { lease=[C27OptionColorLease new]; lease.surface=v; }
     lease.owner=owner; lease.root=root; lease.scope=scope; lease.material=material;
+    lease.explicitRing=lease.explicitRing || explicitRing;
     if (!C27OptionEligible(lease)) {
         C27OptionRelease(lease);
         // The generic walker must not immediately re-mask a selected material.
@@ -192,8 +200,10 @@ static void C27OptionPlate(UIView *v,UIView *owner,UIView *root,UIView *scope,BO
     // the fill's capsule contour is what removes the offset crescent rim at
     // the top/bottom edges of the brightness side rails.
     CGFloat radius=v.layer.cornerRadius;
-    if (C27OptionRound(v) || C27OptionCapsuleSlider(v) || C27OptionExpandedSlider(v))
+    if (lease.explicitRing || C27OptionRound(v) || C27OptionCapsuleSlider(v) ||
+        C27OptionExpandedSlider(v))
         radius=MIN(v.bounds.size.width,v.bounds.size.height)*0.5;
+    if (lease.explicitRing) C27GlassAllowReplaceNativeMask(v);
     C27GlassBind(v,scope,material,!material,radius,seen);
     C27GlassBinding *b=objc_getAssociatedObject(v,&bindingKey);
     if (!b || ![seen containsObject:v]) { C27OptionRelease(lease); return; }
@@ -214,6 +224,7 @@ static void C27OptionPlate(UIView *v,UIView *owner,UIView *root,UIView *scope,BO
             if (previous) previous(g);
             if (!g.ready) [lease restore];
             else if (!lease.material && (C27SliderDarkBase(lease.surface) ||
+                     lease.explicitRing ||
                      C27OptionExpandedSlider(lease.surface))) {
                 lease.saved=lease.surface.backgroundColor;
                 lease.surface.backgroundColor=UIColor.clearColor;
@@ -221,7 +232,8 @@ static void C27OptionPlate(UIView *v,UIView *owner,UIView *root,UIView *scope,BO
         };
     }
     if (!material) {
-        if (b.glass.ready && (C27SliderDarkBase(v) || C27OptionExpandedSlider(v))) {
+        if (b.glass.ready && (C27SliderDarkBase(v) || lease.explicitRing ||
+                              C27OptionExpandedSlider(v))) {
             lease.saved=v.backgroundColor; v.backgroundColor=UIColor.clearColor;
         }
         if (v.subviews.firstObject!=b.glass) [v sendSubviewToBack:b.glass];
@@ -239,20 +251,42 @@ static void C27GlassWalkOptions(UIView *root,UIView *owner,UIView *scope,NSMutab
         if (C27GlassSliderView(v) || C27GlassIs(v,"MRUContinuousSliderView")) {
             C27SliderTrack(v,scope,seen); continue; // never walk fill/glyphs
         }
+        if (C27GlassIs(v,"RingVolumeRingerSliderView")) {
+            // Deterministic third-party rail: structural recognition kept
+            // missing it (native capsule mask on its dark material vetoed
+            // the plate). Anchor its full-size material child directly,
+            // force the full-capsule contour so fill+glass clip like the
+            // system rail, and never descend into its fill/label.
+            CGFloat rw=v.bounds.size.width,rh=v.bounds.size.height;
+            if (rw>=36 && rh>rw*1.15) {
+                v.layer.cornerCurve=kCACornerCurveCircular;
+                v.layer.cornerRadius=MIN(rw,rh)*0.5;
+                v.layer.masksToBounds=YES;
+            }
+            UIView *track=nil;
+            for (UIView *child in v.subviews) {
+                if (C27GlassIsMaterial(child) &&
+                    child.bounds.size.width>=rw*0.88 &&
+                    child.bounds.size.height>=rh*0.88) { track=child; break; }
+            }
+            if (track) C27OptionPlate(track,owner,root,scope,YES,YES,seen,current);
+            else C27OptionPlate(v,owner,root,scope,NO,YES,seen,current);
+            continue;
+        }
         C27OptionColorLease *lease=objc_getAssociatedObject(v,&c27OptionColorKey);
         if (C27GlassIsMaterial(v)) {
             if (lease || C27OptionRound(v) || C27OptionCapsuleSlider(v) ||
                 C27OptionExpandedSlider(v)) {
-                C27OptionPlate(v,owner,root,scope,YES,seen,current);
+                C27OptionPlate(v,owner,root,scope,YES,NO,seen,current);
                 if ([current containsObject:v]) continue;
             }
         } else if (C27OptionExpandedSlider(v) ||
                    (C27OptionCapsuleSlider(v) &&
                     (C27SliderDarkBase(v) || (lease && lease.saved)))) {
-            C27OptionPlate(v,owner,root,scope,NO,seen,current);
+            C27OptionPlate(v,owner,root,scope,NO,NO,seen,current);
             if ([current containsObject:v]) continue;
         } else if ([v isKindOfClass:UIControl.class]) {
-            C27OptionPlate(v,owner,root,scope,NO,seen,current);
+            C27OptionPlate(v,owner,root,scope,NO,NO,seen,current);
             if ([current containsObject:v]) continue;
             const char *bgNames[]={
                 "_backgroundView", "_normalStateBackgroundView",
@@ -266,14 +300,14 @@ static void C27GlassWalkOptions(UIView *root,UIView *owner,UIView *scope,NSMutab
             for (NSUInteger i=0;i<2 && !boundChild;i++) {
                 id bg=C27FiveObject(v,bgSels[i]);
                 if ([bg isKindOfClass:UIView.class] && [bg isDescendantOfView:v]) {
-                    C27OptionPlate(bg,owner,root,scope,C27GlassIsMaterial(bg),seen,current);
+                    C27OptionPlate(bg,owner,root,scope,C27GlassIsMaterial(bg),NO,seen,current);
                     boundChild=[current containsObject:bg];
                 }
             }
             for (NSUInteger i=0;i<4 && !boundChild;i++) {
                 id bg=C27GlassIvar(v,bgNames[i]);
                 if ([bg isKindOfClass:UIView.class] && [bg isDescendantOfView:v]) {
-                    C27OptionPlate(bg,owner,root,scope,C27GlassIsMaterial(bg),seen,current);
+                    C27OptionPlate(bg,owner,root,scope,C27GlassIsMaterial(bg),NO,seen,current);
                     boundChild=[current containsObject:bg];
                 }
             }

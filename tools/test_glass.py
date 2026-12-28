@@ -182,6 +182,10 @@ assert 'C27SliderAdoptBinding(slider,selection,binding);' in track
 # itself, below the capsule-masked segments; the walker claims the subtree.
 assert 'BOOL stepped=C27GlassIs(slider,"CCUISteppedSliderView");' in track
 assert '(stepped && base==slider)' in track
+# Stepped track material's native capsule mask must be replaceable, or the
+# glass plate stays hidden and only the offset material crescent shows.
+assert 'C27GlassAllowReplaceNativeMask(anchor)' in track
+assert 'b.replaceNativeMask' in host and '!b.replaceNativeMask' in host
 assert 'C27SliderTrack(view,scope,seen);' in host
 stale=track.split('if (old && old.sliderOwner!=slider)',1)[1].split('// A live, already-owned material',1)[0]
 assert 'selection.binding=nil;' in stale and 'old=nil;' in stale and 'C27GlassDetach' not in stale

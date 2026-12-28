@@ -112,6 +112,26 @@ class SourceContracts(unittest.TestCase):
         self.assertIn('BOOL directSliders=', visitor)
         self.assertIn('C27GlassWalkOptions(sub,owner,effScope,seen,current);', visitor)
 
+    def test_ring_volume_explicit_rail(self):
+        # RingVolumeRingerSliderView: deterministic class-name path anchors
+        # its full-size material child, bypasses the native-mask veto and
+        # forces the full-capsule contour; never walks fill/label.
+        walk = section('static void C27GlassWalkOptions(',
+                       'static void C27GlassVisitBrightnessOptions(')
+        self.assertIn('C27GlassIs(v,"RingVolumeRingerSliderView")', walk)
+        self.assertIn('C27GlassIsMaterial(child)', walk)
+        self.assertIn('C27OptionPlate(track,owner,root,scope,YES,YES,seen,current)', walk)
+        self.assertIn('v.layer.cornerRadius=MIN(rw,rh)*0.5;', walk)
+        self.assertIn('v.layer.masksToBounds=YES;', walk)
+        eligible = section('static BOOL C27OptionEligible(',
+                           'static void C27OptionRelease(')
+        self.assertIn('lease.explicitRing', eligible)
+        self.assertIn('(!v.layer.mask || lease.explicitRing ||', eligible)
+        plate = section('static void C27OptionPlate(', 'static void C27GlassWalkOptions(')
+        self.assertIn('C27GlassAllowReplaceNativeMask(v)', plate)
+        self.assertIn('replaceNativeMask', HOST)
+        self.assertIn('!b.replaceNativeMask', HOST)
+
     def test_slider_subtree_is_leased_without_walking_glyphs(self):
         self.assertIn('C27SliderTrack(v,scope,seen); continue;', SOURCE)
         self.assertIn('[v isKindOfClass:UILabel.class]', SOURCE)

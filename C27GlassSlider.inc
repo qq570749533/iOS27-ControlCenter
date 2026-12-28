@@ -501,6 +501,11 @@ static void C27SliderTrack(UIView *slider, UIView *scope, NSMutableSet<UIView *>
     }
     if (old && (old.anchor!=anchor || old.inside!=inside)) C27GlassDetach(old);
     if (!anchor) return;
+    // The stepped track material carries its own capsule layer.mask; without
+    // replacing it the glass plate stays hidden behind the flat segments and
+    // only the material's offset crescent shows at the top/bottom edges.
+    if (!inside && C27GlassIs(slider,"CCUISteppedSliderView"))
+        C27GlassAllowReplaceNativeMask(anchor);
     C27GlassBind(anchor,scope,!inside,inside,anchor.layer.cornerRadius,seen);
     C27GlassBinding *binding=objc_getAssociatedObject(anchor,&bindingKey);
     if (!binding || ![seen containsObject:anchor]) return;

@@ -35,6 +35,15 @@ static const C27GlassTarget targets[] = {
 static Class targetClasses[sizeof(targets)/sizeof(*targets)];
 static NSHashTable *bindings;
 static char bindingKey;
+static char c27ReplaceNativeMaskKey;
+// Narrow opt-in for anchors whose native layer.mask is just the track's own
+// capsule clip (RingVolume's material, the stepped slider's material): the
+// replace binding may swap that mask for our blank one and restores the
+// original on detach. Every other anchor keeps the native-mask veto.
+static void C27GlassAllowReplaceNativeMask(UIView *anchor) {
+    if (anchor) objc_setAssociatedObject(anchor,&c27ReplaceNativeMaskKey,@YES,
+                                         OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 static Class materialClass;
 
 @interface C27GlassBinding : NSObject
@@ -50,6 +59,7 @@ static Class materialClass;
 @property(nonatomic, weak) UIView *sliderOwner;
 @property(nonatomic, weak) UIView *panelHost;
 @property(nonatomic) BOOL ownsMask;
+@property(nonatomic) BOOL replaceNativeMask;
 @property(nonatomic) BOOL replace;
 @property(nonatomic) BOOL sliderTrack;
 @property(nonatomic) BOOL geometrySynchronized;
@@ -98,6 +108,7 @@ static BOOL C27GlassIs(id view, const char *name) {
         {"CCUIBaseSliderView", Nil}, {"CCUIContinuousSliderView", Nil}, {"CCUISteppedSliderView", Nil},
         {"MediaControlsVolumeSliderView", Nil}, {"MRUContinuousSliderView", Nil}, {"MRUVolumeSlider", Nil},
         {"C27EditBorderView", Nil}, {"C27BackgroundHolder", Nil}, {"C27ScaledHostView", Nil},
+        {"RingVolumeRingerSliderView", Nil},
         {"C27ResizeHandle", Nil}
     };
     Class c = Nil;
@@ -313,7 +324,7 @@ static void C27GlassApplyVisibility(C27GlassBinding *b) {
     // Do not hand a material back during transient native alpha/hidden values.
     // Reapply only our own mask and never overwrite a native replacement mask.
     if (b.replace && b.glass.ready && (!b.blank || a.layer.mask!=b.blank)) {
-        if (a.layer.mask && a.layer.mask!=b.blank) {
+        if (a.layer.mask && a.layer.mask!=b.blank && !b.replaceNativeMask) {
             if (!b.glass.hidden) b.glass.hidden=YES;
             return;
         }
@@ -499,6 +510,8 @@ static void C27GlassBind(UIView *anchor, UIView *module, BOOL replace, BOOL insi
         }
     }
     C27GlassBinding *b=objc_getAssociatedObject(anchor,&bindingKey);
+    if (b && objc_getAssociatedObject(anchor,&c27ReplaceNativeMaskKey))
+        b.replaceNativeMask=YES;
     // Slider-owned geometry has exactly one writer. The generic sweep can run
     // between native reparent and display-link sampling; never move this plate
     // from model geometry or overwrite it with an unrelated presentation tree.
@@ -518,6 +531,7 @@ static void C27GlassBind(UIView *anchor, UIView *module, BOOL replace, BOOL insi
     if (!b) {
         b=[C27GlassBinding new];
         b.anchor=anchor; b.module=module; b.replace=replace; b.inside=inside; b.sliderTrack=sliderTrack;
+        b.replaceNativeMask=objc_getAssociatedObject(anchor,&c27ReplaceNativeMaskKey)!=nil;
         b.glass=[[C27GlassView alloc] initWithFrame:CGRectZero];
         b.glass.hidden=YES;
         b.glass.accessibilityElementsHidden=YES;

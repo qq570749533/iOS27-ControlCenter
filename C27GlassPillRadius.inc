@@ -789,7 +789,9 @@ static void C27PillUpdateSteppedSliderMasks(UIView *slider, BOOL usePresentation
     CGFloat shortSide = MIN(refBounds.size.width, refBounds.size.height);
     CGFloat longSide = MAX(refBounds.size.width, refBounds.size.height);
     if (longSide < shortSide * 1.15) return;
-    const CGFloat bodyInset = 2.0 / 3.0;
+    // 2pt (not the glass body's 2/3pt): the opaque segments otherwise cover
+    // the rim glow, leaving only an offset material crescent at top/bottom.
+    const CGFloat bodyInset = 2.0;
     CGRect insetRef = CGRectInset(refBounds, bodyInset, bodyInset);
     if (!C27GlassFiniteRect(insetRef)) insetRef = refBounds;
     CGFloat insetPill = MIN(insetRef.size.width, insetRef.size.height) * 0.5;
