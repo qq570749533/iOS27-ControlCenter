@@ -82,6 +82,7 @@ static BOOL C27GlassDedicatedMaterial(UIView *v){return v.dedicated;}
 static void C27SliderSyncGeometry(UIView *v){assert(v);syncCalls++;}
 static void C27GlassApplyVisibility(C27GlassBinding *b){assert(b);visibilityCalls++;}
 static void C27PillSyncSliderView(UIView *v){(void)v;}
+static void C27PillUpdateSteppedSliderMasks(UIView *v,BOOL b){(void)v;(void)b;}
 '''
 body=r'''
 static unsigned checks;
