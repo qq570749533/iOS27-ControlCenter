@@ -89,23 +89,6 @@ def verify():
                 expected = (ROOT / "build/Glyphs27Out/SymbolsReplacement" / rel).read_bytes()
                 assert data[key][1] == expected, key
 
-            sym27_idx_key = app_sup + "Symbols27/index.json"
-            assert sym27_idx_key in data
-            sym27_idx = json.loads(data[sym27_idx_key][1].decode("utf-8"))
-            assert sym27_idx["count"] >= 360
-            assert sym27_idx.get("pack") == "glyphs27.a4" and sym27_idx.get("bits") == 4, sym27_idx
-            pack_key = app_sup + "Symbols27/glyphs27.a4"
-            pack_bytes = data[pack_key][1]
-            assert len(pack_bytes) == sym27_idx.get("packSize")
-            for sym, meta in sym27_idx["symbols"].items():
-                for field in ("reg", "bold"):
-                    rec = meta.get(field)
-                    assert isinstance(rec, list) and len(rec) == 3, (sym, field, rec)
-                    off, w, h = rec
-                    nbytes = (w * h + 1) // 2
-                    assert w > 0 and h > 0 and off >= 0 and off + nbytes <= len(pack_bytes), (sym, field, rec)
-                    assert any(pack_bytes[off:off + nbytes]), (sym, field, "empty alpha")
-
             folder = prefix + "Library/MobileSubstrate/DynamicLibraries/"
             companion = data[folder + "C27ConnectivityFive.dylib"][1]
             for filename in ("GlassPlatter-LICENSE", "GlassPlatter-NOTICE"):

@@ -1,6 +1,6 @@
 {
   "sha256": {
-    ".github/workflows/build.yml": "9e4d14d8596afb1ba8bab42019023c21550a2f7ba0236e47473d553eaa6772f1",
+    ".github/workflows/build.yml": "e73923ed163278999f285df00023626e0877373ed87c87fe8ce426caa18bc174",
     ".gitignore": "3945b10ab016b1c9c53a18f492b7876cab70eb197360381ba3043068fa86c614",
     "C27ConnectivityFive.plist": "5607e236ec11e8703fd426a89232ebc41a27fe806356ed4930b15e12595f528b",
     "C27ConnectivityModel.h": "97a8e0173b69cc38cdf3ed3f45fa8f0402fca75eed127f8ce6f1f897f4e6bebc",
@@ -117,7 +117,7 @@
     "tools/fixtures/controlcenter-settings-17.2.1-abi.json": "0c8e8e1e839f52a103eacc3c0fe0b4bb2c1fc7df70dc0a615832399c89b50b0e",
     "tools/import_27_assets.py": "9e359c77c443fa35450b0c471ce2942f83ba8c6314944cb85f97e57a6cf0bfd3",
     "tools/macho_layout.py": "a0cb96f31b5b4d191b1854183bb96d05f438e206105cd4efe47131b2fe75b0e4",
-    "tools/package.py": "57acad594c7bd00bf4c536027bcb7307a786d4ddd5e2124ab5644fab5f610128",
+    "tools/package.py": "a8a131a146fafbd22e482bf379fbd9ded208ac7361c553e73f37b3ed8faf12e6",
     "tools/patch_macho_c27.py": "b5bf6f6ac04c8ada4d39b2139782674fb1667d038f162fd91b64ed342ba322bf",
     "tools/prepare_core.py": "9a0da5c31aca46fa6b521819e817659e20afc410b0dfbb34b49865cf60f768bc",
     "tools/render_27_glyphs.m": "76d93445da8b89f8ed9f718cb20f22407783ca63185215351a4d1a2b743924be",
@@ -148,6 +148,6 @@
     "tools/test_slider_ownership.py": "36fa45b50895b675b77bf84eb96cb2b1d04bc51aac63a5a134d9637631511df5",
     "tools/test_slider_transition.py": "83de29d54cc498d226ad63feec4f8e22de9aa8d983c9d47321f6a0b3a08a24c8",
     "tools/test_transition_raster.py": "f09c23352c6657674a95cecb59ccedfff315e821b68f402cf91568f91d56d29c",
-    "tools/verify_delivery.py": "436180cc5e7d5fde6cdb7b27df14ceaa7b97c02a4cf898fd069d3970843becbf"
+    "tools/verify_delivery.py": "4997ce3c0aa17b9a7720cdb6c45be9350abaf3364bb70d3e1969788329040c26"
   }
 }

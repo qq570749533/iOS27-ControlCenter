@@ -120,11 +120,14 @@ DROP_SYMBOLS_SUBDIRS = ("Controls",)
 DROP_DYLIB_RESOURCES = ("C18DataSwitchGlyph.png", "C27DataSwitchGlyph.png",
                         "C18ChineseDisplay.plist", "C27ChineseDisplay.plist")
 # Baseline module bundles/dirs verified removable on-device: Focus, FocusUI, HearingAids,
-# Home, AVControls and WiFi glyphs. Controls27, DeviceGlyphs and ControlGlyphs27.json stay.
+# Home, AVControls, WiFi glyphs, per-control glyphs and device glyphs.
 DROP_APP_SUPPORT_DIRS = (
     "AVControls18.bundle", "Focus18.bundle", "FocusUIModule18.bundle",
     "HearingAidsModule18.bundle", "Home", "WiFi18",
+    "Controls18", "DeviceGlyphs",
 )
+# Baseline per-control glyph mapping json; verified removable on-device.
+DROP_APP_SUPPORT_FILES = ("ControlGlyphs18.json",)
 
 
 def should_drop_baseline_entry(name: str) -> bool:
@@ -164,6 +167,11 @@ def should_drop_baseline_entry(name: str) -> bool:
         ai = parts.index("ControlCenter18")
         if ai + 1 < len(parts) and parts[ai + 1] in DROP_APP_SUPPORT_DIRS:
             return True
+        # Empty module-shell directory left after connectivity bundles are dropped.
+        if ai + 1 == len(parts) - 1 and parts[ai + 1] == "Bundles":
+            return True
+    if parts[-1] in DROP_APP_SUPPORT_FILES:
+        return True
     if "Packages" in parts:
         pi = parts.index("Packages")
         if pi + 1 < len(parts) and parts[pi + 1] not in KEEP_PACKAGE_DIRS:
@@ -404,7 +412,6 @@ def overlay_ios27_assets(entries, prefix):
     app_support = prefix + "Library/Application Support/ControlCenter27/"
     mat_base = app_support + "Materials.bundle/"
     sym_base = app_support + "Symbols/"
-    sym27_base = app_support + "Symbols27/"
 
     touched = set()
     removed = set()
@@ -443,14 +450,7 @@ def overlay_ios27_assets(entries, prefix):
         replace_content(entries, dst, raw)
         touched.add(dst)
 
-    # 4. Install Symbols27/ compact 4-bit alpha atlas (index.json + glyphs27.a4)
-    sym27_dir = glyphs_out / "Symbols27"
-    assert (sym27_dir / "index.json").is_file(), f"Missing rendered Symbols27/index.json: {sym27_dir}"
-    touched |= ensure_dir(entries, sym27_base.rstrip("/"))
-    for fp in sorted(sym27_dir.iterdir()):
-        if fp.is_file():
-            touched |= put_file(entries, sym27_base + fp.name, fp.read_bytes(), mode=0o644)
-
+    # 4. Symbols27/ compact 4-bit alpha atlas (index.json + glyphs27.a4) omitted per on-device test.
     return touched, removed
 
 
