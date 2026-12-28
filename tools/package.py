@@ -138,7 +138,8 @@ def should_drop_baseline_entry(name: str) -> bool:
     # Empty trees left behind after bundled helpers and third-party CC bundles are dropped.
     norm = name.strip("/").removeprefix("var/jb/")
     if norm in ("usr/bin", "usr/local/bin", "usr/local",
-                 "Library/ControlCenter", "Library/ControlCenter/Bundles"):
+                 "Library/ControlCenter", "Library/ControlCenter/Bundles",
+                 "Library/ControlCenter18", "Library/ControlCenter18/Bundles"):
         return True
     low = name.lower()
     if "/library/controlcenter/bundles/cpumagicccbundle.bundle" in ("/" + low):

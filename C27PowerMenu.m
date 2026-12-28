@@ -56,16 +56,8 @@ static void (*gC27PowerOriginal)(id,SEL);
 }
 @end
 
-static void C27PowerLog(NSString *message) {
-    NSLog(@"[C27Power] %@",message);
-    NSString *line=[NSString stringWithFormat:@"%@ %@\n",[NSDate date],message];
-    NSData *bytes=[line dataUsingEncoding:NSUTF8StringEncoding];
-    int fd=open("/var/mobile/Library/Logs/C27PowerActions.log",O_WRONLY|O_CREAT|O_APPEND|O_CLOEXEC|O_NOFOLLOW,0600);
-    if (fd>=0) { (void)write(fd,bytes.bytes,bytes.length);close(fd); }
-}
 static void C27PowerFailure(UIView *anchor,NSString *message) {
     if (!NSThread.isMainThread) {dispatch_async(dispatch_get_main_queue(),^{C27PowerFailure(anchor,message);});return;}
-    C27PowerLog(message);
     UIWindow *window=anchor.window;
     if (!window) for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class]) continue;
@@ -125,7 +117,6 @@ static void C27PowerUserspaceRun(UIView *anchor) {
             if (!error) error=posix_spawn(&pid,file,&actions,NULL,argv,environ);
             posix_spawn_file_actions_destroy(&actions);close(descriptors[1]);
             if (!error) {
-                C27PowerLog([NSString stringWithFormat:@"helper spawned pid=%d path=%@",(int)pid,path]);
                 NSMutableData *output=[NSMutableData data];char buffer[512];ssize_t size;
                 while ((size=read(descriptors[0],buffer,sizeof(buffer)))!=0) {
                     if (size<0) {if (errno==EINTR)continue;break;}
@@ -134,7 +125,6 @@ static void C27PowerUserspaceRun(UIView *anchor) {
                 close(descriptors[0]);int status=0;pid_t waited;
                 do {waited=waitpid(pid,&status,0);} while (waited<0 && errno==EINTR);
                 NSString *detail=[[NSString alloc] initWithData:output encoding:NSUTF8StringEncoding] ?: @"";
-                C27PowerLog([NSString stringWithFormat:@"helper wait=%d status=%d output=%@",(int)waited,status,detail]);
                 if (waited<0 || !WIFEXITED(status) || WEXITSTATUS(status)!=0)
                     C27PowerFailure(anchor,[NSString stringWithFormat:@"用户空间重启失败（状态 %d）\n%@",status,detail]);
                 return;
@@ -144,7 +134,6 @@ static void C27PowerUserspaceRun(UIView *anchor) {
     });
 }
 static void C27PowerPerform(C27PowerOperation operation,UIView *anchor) {
-    C27PowerLog([NSString stringWithFormat:@"selected operation=%d uid=%u euid=%u",operation,(unsigned)getuid(),(unsigned)geteuid()]);
     if (strcmp(getprogname(),"SpringBoard") || ![NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"]) {
         C27PowerFailure(anchor,@"电源操作只能由 SpringBoard 执行");return;
     }
@@ -159,7 +148,6 @@ static void C27PowerPerform(C27PowerOperation operation,UIView *anchor) {
     @try {
         id service=((id(*)(id,SEL))objc_msgSend)(cls,shared);
         if (!service || !C27HookCanInstall(object_getClass(service),shutdown,"v",@[@"B"])) {C27PowerFailure(anchor,@"系统电源接口签名不匹配");return;}
-        C27PowerLog([NSString stringWithFormat:@"FBSystemService shutdownAndReboot=%d",operation==C27PowerReboot]);
         ((void(*)(id,SEL,BOOL))objc_msgSend)(service,shutdown,operation==C27PowerReboot);
     } @catch (NSException *error) {C27PowerFailure(anchor,[NSString stringWithFormat:@"系统电源调用失败：%@",error.reason]);}
 }
