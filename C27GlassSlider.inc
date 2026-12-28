@@ -144,8 +144,11 @@ static BOOL C27SliderRehomeGlass(C27GlassBinding *binding, UIView *anchor) {
     UIView *host=binding.inside ? anchor : anchor.superview;
     if (!host) return NO;
     if (glass.superview!=host) {
-        if (binding.inside) [host insertSubview:glass atIndex:0];
+        if (binding.rimFront) [host addSubview:glass];
+        else if (binding.inside) [host insertSubview:glass atIndex:0];
         else [host insertSubview:glass aboveSubview:anchor];
+    } else if (binding.rimFront) {
+        if (host.subviews.lastObject!=glass) [host bringSubviewToFront:glass];
     } else if (!binding.inside) {
         NSArray *views=host.subviews;
         NSUInteger i=[views indexOfObjectIdenticalTo:anchor];
@@ -280,6 +283,7 @@ static BOOL C27SliderAlignLayer(UIView *slider, C27SliderSelection *selection, B
             glass.layer.transform=transform;
         }
         binding.geometrySynchronized=YES;
+        if (binding.rimFront) C27GlassSyncRimFront(binding);
     }
     C27GlassApplyVisibility(binding);
     [CATransaction commit];
@@ -514,6 +518,15 @@ static void C27SliderTrack(UIView *slider, UIView *scope, NSMutableSet<UIView *>
         objc_setAssociatedObject(slider,&c27SliderSelectionKey,selection,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     C27SliderAdoptBinding(slider,selection,binding);
+    // Stepped segments are opaque and cover the plate's inner rim glow;
+    // ride in front masked to the rim ring. A binding reused by a
+    // continuous slider must drop the ring mask again.
+    if (C27GlassIs(slider,"CCUISteppedSliderView")) {
+        binding.rimFront=YES;
+        C27GlassSyncRimFront(binding);
+    } else if (binding.rimFront) {
+        C27GlassClearRimFront(binding);
+    }
     // On iOS 16 legacy sliders (e.g. MRUContinuousSliderView), a second native
     // MTMaterialView (_backgroundView or _materialView) can coexist alongside
     // CC27's ControlCenterModuleBackground. Reversibly suppress any unmasked
@@ -547,7 +560,8 @@ static void C27SliderTrack(UIView *slider, UIView *scope, NSMutableSet<UIView *>
         binding.restoreOwnedAppearance=^{ [lease restore]; };
     }
     selection.colorLease=lease;
-    if (anchor.subviews.firstObject!=binding.glass) [anchor sendSubviewToBack:binding.glass];
+    if (!binding.rimFront && anchor.subviews.firstObject!=binding.glass)
+        [anchor sendSubviewToBack:binding.glass];
     C27SliderUpdateColorLease(binding);
 }
 

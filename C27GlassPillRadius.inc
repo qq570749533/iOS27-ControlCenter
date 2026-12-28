@@ -867,6 +867,17 @@ static void C27PillUpdateSteppedSliderMasks(UIView *slider, BOOL usePresentation
             CALayer *nodeSample = usePresentation ? (node.layer.presentationLayer ?: node.layer) : node.layer;
             if (C27PillFiniteLineRect(nodeSample.bounds)) {
                 CGFloat sw = nodeSample.bounds.size.width, sh = nodeSample.bounds.size.height;
+                // Structural segment fallback: if _stepBackgroundViews is
+                // absent/renamed, full-width opaque bands are still the
+                // segments and must not paint edge-to-edge over the rim.
+                if (depth <= 2 && sw >= refBounds.size.width * 0.80 &&
+                    sh >= 8.0 && sh <= refBounds.size.height * 0.60 &&
+                    !C27GlassIsMaterial(node) &&
+                    ![node isKindOfClass:UIControl.class] &&
+                    ![node isKindOfClass:UILabel.class] &&
+                    ![node isKindOfClass:UIImageView.class]) {
+                    applyCapsuleMask(node, YES);
+                }
                 if (sh > 0.0 && sh <= 6.0 && sw >= refBounds.size.width * 0.50 &&
                     ![node isKindOfClass:UILabel.class] && ![node isKindOfClass:UIImageView.class]) {
                     applyCapsuleMask(node, NO);
@@ -905,6 +916,9 @@ static void C27PillUpdateSteppedSliderMasks(UIView *slider, BOOL usePresentation
                 applyLayerCapsuleMask(sublayer, NO);
             }
         }
+        // Keep the rim-ring plate in front of the segments just masked.
+        C27SliderSelection *selection = objc_getAssociatedObject(slider, &c27SliderSelectionKey);
+        if (selection.binding.rimFront) C27GlassSyncRimFront(selection.binding);
         [CATransaction commit];
     }];
 }

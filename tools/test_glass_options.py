@@ -131,6 +131,15 @@ class SourceContracts(unittest.TestCase):
         self.assertIn('C27GlassAllowReplaceNativeMask(v)', plate)
         self.assertIn('replaceNativeMask', HOST)
         self.assertIn('!b.replaceNativeMask', HOST)
+        # Drag stability: RingVolume reapplies its squarer corner in every
+        # layoutSubviews, so the capsule contour + glass geometry are
+        # re-asserted in the same layout pass and via its own property.
+        self.assertIn('C27GlassInstallRingVolumeHook()', walk)
+        self.assertIn('sel_registerName("setCornerRadius:")', walk)
+        self.assertIn('static void C27RingSyncAfterLayout(', SOURCE)
+        self.assertIn('C27RingLayoutSubviews', SOURCE)
+        self.assertIn('glass.frame=anchor.frame', SOURCE)
+        self.assertIn('C27GlassInstallRingVolumeHook();', HOST)
 
     def test_slider_subtree_is_leased_without_walking_glyphs(self):
         self.assertIn('C27SliderTrack(v,scope,seen); continue;', SOURCE)

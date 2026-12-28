@@ -239,6 +239,54 @@ static void C27OptionPlate(UIView *v,UIView *owner,UIView *root,UIView *scope,BO
         if (v.subviews.firstObject!=b.glass) [v sendSubviewToBack:b.glass];
     }
 }
+// RingVolume re-applies its own squarer continuous corner (52.5pt on Pro
+// Max) in every layoutSubviews, and dragging relayouts every frame. Our
+// refresh-time forcing of the full capsule therefore fought it frame by
+// frame: the body clip oscillated between the two contours and the glass
+// rim showed as an offset ghost at the top/bottom while sliding. Re-assert
+// the capsule contour and the glass geometry in the same layout pass,
+// after the original layout, so they can never be a frame apart.
+static IMP c27RingLayoutOriginal;
+static BOOL c27RingHookInstalled;
+static void C27RingSyncAfterLayout(UIView *v) {
+    CGFloat rw=v.bounds.size.width,rh=v.bounds.size.height;
+    if (rw<36 || rh<=rw*1.15) return;
+    C27GlassBinding *binding=nil;
+    for (UIView *child in v.subviews) {
+        C27GlassBinding *b=objc_getAssociatedObject(child,&bindingKey);
+        if (b && b.glass.superview==v) { binding=b; break; }
+    }
+    if (!binding) return; // no live plate: leave the rail exactly as shipped
+    CGFloat pill=MIN(rw,rh)*0.5;
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    v.layer.cornerCurve=kCACornerCurveCircular;
+    if (fabs(v.layer.cornerRadius-pill)>0.01) v.layer.cornerRadius=pill;
+    v.layer.masksToBounds=YES;
+    UIView *anchor=binding.anchor;
+    if (anchor && anchor.superview==v) {
+        C27GlassView *glass=binding.glass;
+        if (!CGAffineTransformEqualToTransform(glass.transform,CGAffineTransformIdentity))
+            glass.transform=CGAffineTransformIdentity;
+        if (!CGRectEqualToRect(glass.frame,anchor.frame)) glass.frame=anchor.frame;
+        if (glass.glassContinuousCorners) glass.glassContinuousCorners=NO;
+        if (fabs(glass.glassCornerRadius-pill)>0.01) glass.glassCornerRadius=pill;
+    }
+    [CATransaction commit];
+}
+static void C27RingLayoutSubviews(UIView *v,SEL cmd) {
+    if (c27RingLayoutOriginal) ((void(*)(id,SEL))c27RingLayoutOriginal)(v,cmd);
+    if (NSThread.isMainThread) C27RingSyncAfterLayout(v);
+}
+static void C27GlassInstallRingVolumeHook(void) {
+    if (c27RingHookInstalled) return;
+    Class cls=objc_getClass("RingVolumeRingerSliderView");
+    SEL sel=@selector(layoutSubviews);
+    if (!cls || !C27HookCanInstall(cls,sel,"v",@[])) return;
+    Class sup=class_getSuperclass(cls);
+    if (sup && class_getInstanceMethod(cls,sel)==class_getInstanceMethod(sup,sel)) return;
+    c27RingHookInstalled=YES;
+    MSHookMessageEx(cls,sel,(IMP)C27RingLayoutSubviews,&c27RingLayoutOriginal);
+}
 static void C27GlassWalkOptions(UIView *root,UIView *owner,UIView *scope,NSMutableSet<UIView *> *seen,
                                 NSMutableSet<UIView *> *current) {
     if (!C27GlassVisibleInModule(root,scope)) return;
@@ -258,7 +306,15 @@ static void C27GlassWalkOptions(UIView *root,UIView *owner,UIView *scope,NSMutab
             // force the full-capsule contour so fill+glass clip like the
             // system rail, and never descend into its fill/label.
             CGFloat rw=v.bounds.size.width,rh=v.bounds.size.height;
+            C27GlassInstallRingVolumeHook();
             if (rw>=36 && rh>rw*1.15) {
+                CGFloat pill=MIN(rw,rh)*0.5;
+                // Write the rail's own cornerRadius property too: its
+                // layoutSubviews reapplies that value (continuous curve)
+                // every drag frame, so layer-only forcing oscillates.
+                SEL setRadius=sel_registerName("setCornerRadius:");
+                if (C27HookCanInstall(object_getClass(v),setRadius,"v",@[@"d"]))
+                    ((void(*)(id,SEL,CGFloat))objc_msgSend)(v,setRadius,pill);
                 v.layer.cornerCurve=kCACornerCurveCircular;
                 v.layer.cornerRadius=MIN(rw,rh)*0.5;
                 v.layer.masksToBounds=YES;

@@ -186,6 +186,11 @@ assert '(stepped && base==slider)' in track
 # glass plate stays hidden and only the offset material crescent shows.
 assert 'C27GlassAllowReplaceNativeMask(anchor)' in track
 assert 'b.replaceNativeMask' in host and '!b.replaceNativeMask' in host
+# Stepped rim rides in front of the opaque segments, masked to a rim ring;
+# a binding reused by a continuous slider drops the ring mask again.
+assert 'binding.rimFront=YES;' in track and 'C27GlassSyncRimFront(binding)' in track
+assert 'C27GlassClearRimFront(binding)' in track
+assert 'kCAFillRuleEvenOdd' in host and 'bringSubviewToFront:b.glass' in host
 assert 'C27SliderTrack(view,scope,seen);' in host
 stale=track.split('if (old && old.sliderOwner!=slider)',1)[1].split('// A live, already-owned material',1)[0]
 assert 'selection.binding=nil;' in stale and 'old=nil;' in stale and 'C27GlassDetach' not in stale
@@ -206,6 +211,15 @@ assert 'C27SetGaussianBackdropGroupName' in renderer and 'c27SyncBackdropActive'
 assert 'C27MediaClockAttach' in host and 'C27GlassMuteHearingCardSurfaces' in host
 assert 'C27GlassShellIsScrolling' in host and 'C27GlassRefreshSingleModule' in host
 assert '{"C27FocusButton", "_normal"' not in host and 'if (C27GlassIs(view,"C27FocusButton")) return;' in host
+# Focus rows expand options in place; the plate must mirror _background's
+# bounds/position/cornerRadius animation via the native clock, not lag a
+# pill under detached rows until the 150ms coalesced refresh.
+assert 'static void C27FocusClockAttach(UIView *focus)' in host
+assert 'C27GlassClockAttachAnchor(C27GlassIvar(focus, "_background"))' in host
+assert 'if (C27GlassIs(view,"C27FocusView")) C27FocusClockAttach(view);' in host
+layout4=host.split('static void c27Layout4(',1)[1].split('static void c27Layout5(',1)[0]
+assert 'C27PillApplyFocusRadius(view);' in layout4 and 'C27FocusClockAttach(view);' in layout4
+assert 'if (C27MediaClockIsActive(b)) { C27GlassApplyVisibility(b); return; }' in host
 assert 'C27FastExpandDelegate' in (root/'C27IOS27Experience.m').read_text()
 assert 'C27PillFiniteLineRect' in (root/'C27GlassPillRadius.inc').read_text()
 assert 'setValue:@YES forKey:@"reducesCaptureBitDepth"' not in (root/'C27GaussianBackdrop.h').read_text()

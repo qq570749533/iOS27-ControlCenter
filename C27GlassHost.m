@@ -64,6 +64,11 @@ static Class materialClass;
 @property(nonatomic) BOOL sliderTrack;
 @property(nonatomic) BOOL geometrySynchronized;
 @property(nonatomic) BOOL inside;
+// Stepped sliders (Text Size / Timer): opaque segments cover the plate's
+// inner rim glow, so the plate rides in front masked to a rim ring only.
+@property(nonatomic) BOOL rimFront;
+@property(nonatomic, strong) CAShapeLayer *rimMask;
+@property(nonatomic) CGRect rimMaskBounds;
 @property(nonatomic) BOOL pausedBackdrop;
 @property(nonatomic) BOOL originalBackdropEnabled;
 @end
@@ -196,6 +201,8 @@ static BOOL C27MediaFinishing;
 static NSUInteger C27MediaSettledFrames;
 static void C27MediaStop(void);
 static void C27GlassQueueRefresh(void);
+static void C27GlassSyncRimFront(C27GlassBinding *b);
+static void C27GlassInstallRingVolumeHook(void);
 static void C27GlassQueueCoalescedRefresh(void);
 static NSString *C27GlassBackdropGroupFor(UIView *anchor, UIView *module, BOOL inside, C27GlassBinding *binding);
 static BOOL C27SliderClockIsAnimating(C27GlassBinding *binding);
@@ -231,6 +238,7 @@ static void C27MediaClockLayerChanged(CALayer *layer);
 static void C27MediaClockLayerAdded(CALayer *layer, CAAnimation *animation, NSString *key);
 static void C27MediaClockLayerRemoved(CALayer *layer, NSString *key, BOOL all);
 static void C27MediaClockAttach(UIView *media);
+static void C27FocusClockAttach(UIView *focus);
 static void C27MediaClockDetachForBinding(C27GlassBinding *binding);
 static BOOL C27MediaClockIsActive(C27GlassBinding *binding);
 static BOOL C27GlassShellIsScrolling(id shell);
@@ -484,6 +492,52 @@ static void C27GlassInstallEditBorders(void) {
     }
 }
 
+// Rim-front plates (stepped sliders): keep the glass above the opaque
+// segments but mask it to the outer rim ring, so the four-edge highlight
+// shows over the segments while the centre (segments, label, glyph) stays
+// untouched. The glass view itself never takes touches.
+static void C27GlassSyncRimFront(C27GlassBinding *b) {
+    if (!b || !b.rimFront || !b.glass.superview) return;
+    UIView *parent=b.glass.superview;
+    if (parent.subviews.lastObject!=b.glass) [parent bringSubviewToFront:b.glass];
+    CGRect bounds=b.glass.bounds;
+    if (!C27GlassFiniteRect(bounds)) return;
+    if (b.rimMask && b.glass.layer.mask==b.rimMask &&
+        CGRectEqualToRect(b.rimMaskBounds,bounds)) return;
+    CGFloat radius=b.glass.glassCornerRadius;
+    CGFloat maxRadius=MIN(bounds.size.width,bounds.size.height)*0.5;
+    if (!isfinite(radius) || radius>maxRadius) radius=maxRadius;
+    if (radius<0) radius=0;
+    if (!b.rimMask) {
+        b.rimMask=[CAShapeLayer layer];
+        b.rimMask.fillRule=kCAFillRuleEvenOdd;
+        b.rimMask.actions=@{@"path":NSNull.null,@"bounds":NSNull.null,
+                            @"position":NSNull.null,@"frame":NSNull.null};
+    }
+    // Outer path overshoots the contour so the plate's outer shadow/glow
+    // survives; the inner hole starts inside the rim band (~5pt), past the
+    // glow the segments used to cover.
+    CGRect local=(CGRect){CGPointZero,bounds.size};
+    CGRect outer=CGRectInset(local,-4,-4);
+    CGRect inner=CGRectInset(local,5,5);
+    UIBezierPath *path=[UIBezierPath bezierPathWithRoundedRect:outer
+                                                  cornerRadius:radius+4];
+    if (C27GlassFiniteRect(inner))
+        [path appendPath:[UIBezierPath bezierPathWithRoundedRect:inner
+                                                     cornerRadius:MAX(radius-5,0)]];
+    b.rimMask.frame=local;
+    b.rimMask.path=path.CGPath;
+    b.rimMaskBounds=bounds;
+    if (b.glass.layer.mask!=b.rimMask) b.glass.layer.mask=b.rimMask;
+}
+static void C27GlassClearRimFront(C27GlassBinding *b) {
+    if (!b) return;
+    b.rimFront=NO;
+    if (b.rimMask && b.glass.layer.mask==b.rimMask) b.glass.layer.mask=nil;
+    b.rimMask=nil;
+    b.rimMaskBounds=CGRectZero;
+}
+
 static void C27GlassBind(UIView *anchor, UIView *module, BOOL replace, BOOL inside,
                          CGFloat corner, NSMutableSet<UIView *> *seen) {
     if ([seen containsObject:anchor] || ![anchor isKindOfClass:UIView.class] || !C27GlassVisibleInModule(anchor,module) ||
@@ -551,20 +605,26 @@ static void C27GlassBind(UIView *anchor, UIView *module, BOOL replace, BOOL insi
         else [parent insertSubview:b.glass aboveSubview:anchor];
     } else if (b.glass.superview!=parent) {
         // Reparent the existing view, don't tear down its raster/cache/binding.
-        if (inside) [parent insertSubview:b.glass atIndex:0];
+        if (b.rimFront) [parent addSubview:b.glass];
+        else if (inside) [parent insertSubview:b.glass atIndex:0];
         else [parent insertSubview:b.glass aboveSubview:anchor];
-    } else if (!inside) {
+    } else if (!inside && !b.rimFront) {
         NSArray *order=parent.subviews;
         NSUInteger i=[order indexOfObjectIdenticalTo:anchor];
         if (i!=NSNotFound && (i+1>=order.count || order[i+1]!=b.glass))
             [parent insertSubview:b.glass aboveSubview:anchor];
     }
+    if (b.rimFront) C27GlassSyncRimFront(b);
     b.shellRoot=C27GlassIvar(C27FiveLiveShell(),"_root");
-    if (!C27SliderClockIsAnimating(b)) {
+    if (!C27SliderClockIsAnimating(b) && !C27MediaClockIsActive(b)) {
         b.glass.glassBackdropGroupName=C27GlassBackdropGroupFor(anchor,module,inside,b);
     }
     // Never commit final model position/bounds on top of a live presentation sample.
     if (C27MediaAlign(b)) { C27GlassApplyVisibility(b); return; }
+    // A native-clock-coupled plate (Now Playing, Focus rows) is driven by the
+    // mirrored CAAnimations; a refresh landing mid-transition must not stamp
+    // final model geometry over the in-flight presentation.
+    if (C27MediaClockIsActive(b)) { C27GlassApplyVisibility(b); return; }
     if (b.sliderTrack && !CGRectIsEmpty(b.glass.bounds) && (C27SliderObservedAnchor(anchor) || C27GlassChainInFlight(anchor))) { C27GlassApplyVisibility(b); return; }
     // Match the real affine geometry, not the bounding box after rotation;
     // a vertical slider may be hosted inside a rotated native rotor.
@@ -597,6 +657,7 @@ static void C27GlassBind(UIView *anchor, UIView *module, BOOL replace, BOOL insi
         C27GlassShouldUseContinuous(anchor.bounds.size.width,anchor.bounds.size.height,nativeRadius);
     if (b.glass.glassContinuousCorners!=continuous) b.glass.glassContinuousCorners=continuous;
     b.glass.glassCornerRadius=nativeRadius;
+    if (b.rimFront) C27GlassSyncRimFront(b);
     C27GlassApplyVisibility(b);
 }
 
@@ -981,8 +1042,13 @@ static void C27GlassWalk(UIView *view, UIView *scope, BOOL slider,
             leaf=nil;
         }
     }
-    if (leaf) C27GlassBind(leaf,scope,YES,NO,leaf.layer.cornerRadius,seen);
-    else if (!slider && C27GlassDedicatedMaterial(view)) {
+    if (leaf) {
+        C27GlassBind(leaf,scope,YES,NO,leaf.layer.cornerRadius,seen);
+        // Couple Focus plates to the native clock at bind time, before the
+        // user expands a row's options, so the height/radius animation is
+        // mirrored from its first frame, not caught up by coalesced refresh.
+        if (C27GlassIs(view,"C27FocusView")) C27FocusClockAttach(view);
+    } else if (!slider && C27GlassDedicatedMaterial(view)) {
         C27GlassBind(view,scope,YES,NO,view.layer.cornerRadius,seen);
         return;
     }
@@ -1424,6 +1490,9 @@ static IMP c27Original4;
 static void c27Layout4(id view, SEL cmd) {
     if (c27Original4) ((void(*)(id,SEL))c27Original4)(view,cmd);
     C27PillApplyFocusRadius(view);
+    // Fallback attach if layout reaches a Focus row before the walk binds it;
+    // idempotent once coupled. Anchor setter hooks then sync same-frame.
+    C27FocusClockAttach(view);
     C27GlassQueueCoalescedRefresh();
 }
 static IMP c27Original5;
@@ -1742,11 +1811,9 @@ static void C27MediaClockDetachForBinding(C27GlassBinding *binding) {
     clock.binding = nil;
 }
 
-static void C27MediaClockAttach(UIView *media) {
-    if (!NSThread.isMainThread || !C27GlassIs(media, "C27NowPlayingView")) return;
-    UIView *anchor = C27GlassIvar(media, "_material");
+static void C27GlassClockAttachAnchor(UIView *anchor) {
     C27GlassBinding *binding = anchor ? objc_getAssociatedObject(anchor, &bindingKey) : nil;
-    if (!binding || binding.inside || !anchor.layer) return;
+    if (!binding || binding.inside || binding.sliderOwner || !anchor.layer) return;
     C27MediaNativeClock *existing = objc_getAssociatedObject(binding, &c27MediaClockBindingKey);
     if (existing && existing.source == anchor.layer) return;
     C27MediaClockDetachForBinding(binding);
@@ -1758,6 +1825,31 @@ static void C27MediaClockAttach(UIView *media) {
     objc_setAssociatedObject(binding, &c27MediaClockBindingKey, clock, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(anchor.layer, &c27MediaClockLayerKey, clock, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     C27ClockWatchAdd(anchor.layer);
+    // Attached after the anchor already moved (layout fallback mid-transition):
+    // snap the plate to the anchor's model geometry now instead of leaving it
+    // at the pre-transition size until the coalesced refresh. Animations
+    // added from here on are mirrored in lockstep by the clock hooks.
+    if (C27GlassLayerInFlight(anchor.layer) ||
+        !CGRectEqualToRect(binding.glass.bounds, anchor.bounds) ||
+        !CGPointEqualToPoint(binding.glass.layer.position, anchor.layer.position))
+        C27MediaClockSyncModel(clock, NO);
+}
+
+static void C27MediaClockAttach(UIView *media) {
+    if (!NSThread.isMainThread || !C27GlassIs(media, "C27NowPlayingView")) return;
+    C27GlassClockAttachAnchor(C27GlassIvar(media, "_material"));
+}
+
+// Focus rows expand/collapse their options in place: _background height and
+// corner radius animate while the option rows are already laid out at their
+// final positions. The plate only moved on the 150ms coalesced refresh, so
+// it stayed a pill under detached dark rows (设置 floating outside) and then
+// jumped to the full panel. Couple it to the same native clock as Now
+// Playing so bounds/position/cornerRadius mirror frame-for-frame and the
+// pill-to-panel radius transitions with the native animation, no jump.
+static void C27FocusClockAttach(UIView *focus) {
+    if (!NSThread.isMainThread || !C27GlassIs(focus, "C27FocusView")) return;
+    C27GlassClockAttachAnchor(C27GlassIvar(focus, "_background"));
 }
 
 // The native animator changes _material geometry in NowPlaying layout. Prefer
@@ -1951,6 +2043,7 @@ void C27GlassInstall(void) {
     C27GlassInstallPanels();
     C27GlassInstallConnectivity();
     C27GlassInstallSliders();
+    C27GlassInstallRingVolumeHook();
     C27GlassInstallPillRadius();
     C27GlassInstallBackdropRecipe();
     C27GlassInstallEditBorders();
