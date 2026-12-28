@@ -497,24 +497,6 @@ static void C27GlassInstallEditBorders(void) {
 // shows over the segments while the centre (segments, label, glyph) stays
 // untouched. The glass view itself never takes touches.
 
-// Focus expanded panel: _background can stop short of the option rows
-// (glass covered only down to the first option, later rows outside).
-// When the enclosing C27FocusView is taller than the anchor, the plate
-// must span the focus view's full bounds in glass-superview coordinates.
-static BOOL C27FocusPanelGeometry(C27GlassBinding *b, CGRect *boundsOut, CGPoint *positionOut) {
-    if (!b || !b.anchor || !b.glass.superview) return NO;
-    UIView *focus=nil;
-    for (UIView *v=b.anchor; v; v=v.superview) if (C27GlassIs(v,"C27FocusView")) { focus=v; break; }
-    if (!focus && C27GlassIs(b.module,"C27FocusView")) focus=b.module;
-    if (!focus || !C27GlassFiniteRect(focus.bounds)) return NO;
-    CGRect inGlass=[b.glass.superview convertRect:focus.bounds fromView:focus];
-    if (!C27GlassFiniteRect(inGlass)) return NO;
-    CGRect anchorInGlass=[b.glass.superview convertRect:b.anchor.bounds fromView:b.anchor];
-    if (inGlass.size.height <= anchorInGlass.size.height + 1.0) return NO;
-    if (boundsOut) *boundsOut=(CGRect){CGPointZero,inGlass.size};
-    if (positionOut) *positionOut=CGPointMake(CGRectGetMidX(inGlass),CGRectGetMidY(inGlass));
-    return YES;
-}
 static void C27GlassSyncRimFront(C27GlassBinding *b) {
     if (!b || !b.rimFront || !b.glass.superview) return;
     UIView *parent=b.glass.superview;
@@ -655,14 +637,6 @@ static void C27GlassBind(UIView *anchor, UIView *module, BOOL replace, BOOL insi
         if (!CGRectEqualToRect(b.glass.bounds,anchor.bounds)) b.glass.bounds=anchor.bounds;
         if (!CGPointEqualToPoint(b.glass.layer.position,anchor.layer.position)) b.glass.layer.position=anchor.layer.position;
         if (b.glass.layer.zPosition!=anchor.layer.zPosition) b.glass.layer.zPosition=anchor.layer.zPosition;
-    }
-    if (!inside) {
-        CGRect focusBounds; CGPoint focusPosition;
-        if (C27FocusPanelGeometry(b,&focusBounds,&focusPosition)) {
-            b.glass.layer.anchorPoint=CGPointMake(0.5,0.5);
-            if (!CGRectEqualToRect(b.glass.bounds,focusBounds)) b.glass.bounds=focusBounds;
-            if (!CGPointEqualToPoint(b.glass.layer.position,focusPosition)) b.glass.layer.position=focusPosition;
-        }
     }
     CGFloat nativeRadius=corner;
     if (nativeRadius<=0) nativeRadius=C27GlassNativeRadius(anchor);
@@ -1882,26 +1856,40 @@ static void C27MediaClockAttach(UIView *media) {
 static CADisplayLink *c27FocusLink;
 static __weak UIView *c27FocusFollowing;
 static NSUInteger c27FocusSettledFrames;
+static CFTimeInterval c27FocusDeadline;
 @interface C27FocusFrameObserver : NSObject
 - (void)tick:(CADisplayLink *)link;
 @end
 static void C27FocusSyncPresentation(UIView *focus) {
+    // Anchor-only follow: C27FocusView itself is a full-screen container in
+    // the expanded presentation, so its bounds must NEVER size the plate
+    // (r4 did that and the glass became a full-screen sheet). The panel is
+    // _background; mirror only its presentation geometry, clamped to the
+    // anchor's own model size so no sample can exceed the panel.
     UIView *anchor=C27GlassIvar(focus,"_background");
     C27GlassBinding *b=anchor ? objc_getAssociatedObject(anchor,&bindingKey) : nil;
     if (!b || !b.glass.superview || b.inside) return;
-    CALayer *pres=focus.layer.presentationLayer ?: focus.layer;
-    if (!C27GlassFiniteRect(pres.bounds)) return;
-    CGRect panelBounds; CGPoint panelPosition;
-    BOOL panel=C27FocusPanelGeometry(b,&panelBounds,&panelPosition);
-    CGFloat width=panel ? panelBounds.size.width : pres.bounds.size.width;
-    CGFloat height=MIN(pres.bounds.size.height, panel ? panelBounds.size.height : pres.bounds.size.height);
+    if (b.glass.superview!=anchor.superview) return;
+    CALayer *pres=anchor.layer.presentationLayer ?: anchor.layer;
+    if (!C27GlassFiniteRect(pres.bounds) || !C27GlassFiniteRect(anchor.bounds)) return;
+    CGFloat capW=MAX(anchor.bounds.size.width,b.glass.bounds.size.width);
+    CGFloat capH=MAX(anchor.bounds.size.height,b.glass.bounds.size.height);
+    if (anchor.window) {
+        capW=MIN(capW,anchor.window.bounds.size.width*0.92);
+        capH=MIN(capH,anchor.window.bounds.size.height*0.92);
+    }
+    CGFloat width=MIN(pres.bounds.size.width,capW);
+    CGFloat height=MIN(pres.bounds.size.height,capH);
     if (width<2 || height<2) return;
     CGRect bounds=(CGRect){CGPointZero,{width,height}};
-    CGPoint center=panel ? CGPointMake(panelPosition.x,
-        panelPosition.y-(panelBounds.size.height-height)*0.5)
-        : [b.glass.superview convertPoint:CGPointMake(CGRectGetMidX(focus.bounds),CGRectGetMidY(focus.bounds)) fromView:focus];
-    CGFloat radius=anchor.layer.cornerRadius>0 ? anchor.layer.cornerRadius : C27GlassNativeRadius(anchor);
+    CGPoint center=CGPointMake(
+        pres.position.x+(0.5-pres.anchorPoint.x)*pres.bounds.size.width,
+        pres.position.y+(0.5-pres.anchorPoint.y)*pres.bounds.size.height);
+    if (!isfinite(center.x) || !isfinite(center.y)) return;
+    CGFloat radius=pres.cornerRadius>0 ? pres.cornerRadius :
+        (anchor.layer.cornerRadius>0 ? anchor.layer.cornerRadius : C27GlassNativeRadius(anchor));
     if (radius>width*0.5) radius=width*0.5;
+    if (radius<0) radius=0;
     [CATransaction begin]; [CATransaction setDisableActions:YES];
     b.glass.layer.anchorPoint=CGPointMake(0.5,0.5);
     b.glass.layer.position=center;
@@ -1917,7 +1905,7 @@ static void C27FocusSyncPresentation(UIView *focus) {
     UIView *anchor=C27GlassIvar(focus,"_background");
     BOOL flying=C27GlassChainInFlight(focus) || (anchor && C27GlassChainInFlight(anchor));
     c27FocusSettledFrames=flying ? 0 : c27FocusSettledFrames+1;
-    if (c27FocusSettledFrames>=2) {
+    if (c27FocusSettledFrames>=2 && CACurrentMediaTime()>=c27FocusDeadline) {
         [link invalidate]; c27FocusLink=nil; c27FocusFollowing=nil; c27FocusSettledFrames=0;
         C27FocusSyncPresentation(focus);
         C27GlassBinding *b=anchor ? objc_getAssociatedObject(anchor,&bindingKey) : nil;
@@ -1928,6 +1916,7 @@ static void C27FocusSyncPresentation(UIView *focus) {
 static void C27FocusFollowPresentation(UIView *focus) {
     if (!NSThread.isMainThread || !C27GlassIs(focus,"C27FocusView") || !focus.window) return;
     C27FocusSyncPresentation(focus);
+    c27FocusDeadline=CACurrentMediaTime()+0.7;
     if (c27FocusLink && c27FocusFollowing==focus) return;
     [c27FocusLink invalidate];
     c27FocusFollowing=focus; c27FocusSettledFrames=0;
