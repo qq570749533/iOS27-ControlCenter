@@ -517,7 +517,7 @@ static void C27FillMaskApplyMaskModel(C27FillMaskState *state, BOOL usePresentat
         if (C27FillMaskSyncGeometry(state.maskLayer, state.activeRefLayer, state.fillLayer,
                                     state.activeRole, usePresentation)) {
             C27FillMaskClearFillCornerRadius(state.fillLayer);
-            if (!state.fillLayer.mask || state.fillLayer.mask == state.maskLayer)
+            if (state.fillLayer.mask != state.maskLayer) /* native rect mask must not veto capsule clip */
                 state.fillLayer.mask = state.maskLayer;
         }
         [CATransaction commit];
@@ -629,7 +629,7 @@ static void C27FillMaskLayerAdded(CALayer *layer, CAAnimation *animation, NSStri
             C27FillMaskSyncGeometry(state.maskLayer, state.activeRefLayer, state.fillLayer,
                                     state.activeRole, NO);
             C27FillMaskClearFillCornerRadius(state.fillLayer);
-            if (!state.fillLayer.mask || state.fillLayer.mask == state.maskLayer)
+            if (state.fillLayer.mask != state.maskLayer) /* native rect mask must not veto capsule clip */
                 state.fillLayer.mask = state.maskLayer;
             if (supported) {
                 C27FillMaskRemoveMappedKey(state.maskLayer, keyDict, baseDict, key);
@@ -745,7 +745,7 @@ static void C27PillUpdateSliderFillMask(UIView *slider, BOOL usePresentation) {
                 [CATransaction begin];
                 [CATransaction setDisableActions:YES];
                 C27FillMaskClearFillCornerRadius(state.fillLayer);
-                if (!state.fillLayer.mask || state.fillLayer.mask == state.maskLayer)
+                if (state.fillLayer.mask != state.maskLayer) /* native rect mask must not veto capsule clip */
                     state.fillLayer.mask = state.maskLayer;
                 [CATransaction commit];
             }];
