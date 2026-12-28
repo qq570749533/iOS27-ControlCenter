@@ -13,6 +13,7 @@ from package import (
     BASELINES,
     CONFLICT_PACKAGE_IDS,
     DROP_TOP_SYMBOLS,
+    DROP_SYMBOLS_SUBDIRS,
     KEEP_PACKAGE_DIRS,
     PACKAGE_ID,
     PACKAGE_NAME,
@@ -82,7 +83,7 @@ def verify():
             assert len(specs) == 65
             for item in specs:
                 rel = item["rel_path"]
-                if rel in DROP_TOP_SYMBOLS:
+                if rel.split("/", 1)[0] in DROP_SYMBOLS_SUBDIRS or rel in DROP_TOP_SYMBOLS:
                     continue
                 key = app_sup + "Symbols/" + rel
                 expected = (ROOT / "build/Glyphs27Out/SymbolsReplacement" / rel).read_bytes()

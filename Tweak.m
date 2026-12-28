@@ -33,7 +33,6 @@ static int gReloadToken;
 static void C27ReloadConfig(void);
 static void C27InstallButtonMirrors(void);
 FOUNDATION_EXPORT void C27PowerMenuInstall(void);
-FOUNDATION_EXPORT void C27CellularRateInstall(void);
 FOUNDATION_EXPORT void C27UptimeFixInstall(void);
 FOUNDATION_EXPORT void C27UptimePrepareModule(UIView *module);
 FOUNDATION_EXPORT void C27UptimeSetPresented(BOOL presented);
@@ -461,7 +460,7 @@ static void C27ShellPresentHook(id self, SEL cmd) {
         if (!C27ShellSessionMatches(self,generation)) return;
         [UIView performWithoutAnimation:^{C27PrepareShell(self);}];
         completed=YES;gC27Presented=YES;
-        C27DataSwitchActivate();C27PowerMenuInstall();C27CellularRateInstall();
+        C27PowerMenuInstall();
         C27ApplyAll();
         C27UptimeSetPresented(YES);
         C27FiveModulesSetPresented(YES);

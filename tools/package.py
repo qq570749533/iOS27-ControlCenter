@@ -105,12 +105,14 @@ DROP_DYLIB_FILES = ("ControlCenter18Favorite.dylib", "ControlCenter18Favorite.pl
 # Packages/ keeps only Brightness.ca; every other baseline animation (including the
 # overlay-injected 27.3 .ca set) is dropped per on-device test.
 KEEP_PACKAGE_DIRS = ("Brightness.ca",)
-# Top-level Symbols/ baseline bitmaps to drop; Controls/ subdirectory glyphs stay.
+# Top-level Symbols/ baseline bitmaps to drop; Controls/ subdirectory glyphs also
+# dropped per on-device test (icons still resolve in the running UI).
 DROP_TOP_SYMBOLS = (
     "cellularbars_17_4_2@3x.png",
     "music.square.stack.fill_17_regular_m@3x.png",
     "network.connected.to.line.below.fill_25.5_6_2@3x.png",
 )
+DROP_SYMBOLS_SUBDIRS = ("Controls",)
 # Icon for the removed CCSwitchDataModule: its bundle is dropped, only the retained
 # probe branch still looks up the glyph; the asset is a dead leftover.
 # C18ChineseDisplay.plist is the dynamic display-string translation table; on-device
@@ -166,11 +168,14 @@ def should_drop_baseline_entry(name: str) -> bool:
         pi = parts.index("Packages")
         if pi + 1 < len(parts) and parts[pi + 1] not in KEEP_PACKAGE_DIRS:
             return True
-    if "Symbols" in parts and parts[-1] in DROP_TOP_SYMBOLS:
+    if "Symbols" in parts:
         si = parts.index("Symbols")
-        # Only top-level Symbols/<file>; leave Symbols/Controls/ intact.
-        if si + 1 < len(parts) and parts[si + 1] not in ("Controls",):
-            return True
+        if si + 1 < len(parts):
+            seg = parts[si + 1]
+            if seg in DROP_SYMBOLS_SUBDIRS:
+                return True
+            if seg in DROP_TOP_SYMBOLS:
+                return True
     return False
 
 
@@ -429,7 +434,7 @@ def overlay_ios27_assets(entries, prefix):
     assert len(specs) == 65
     for item in specs:
         rel = item["rel_path"]
-        if rel in DROP_TOP_SYMBOLS:
+        if rel.split("/", 1)[0] in DROP_SYMBOLS_SUBDIRS or rel in DROP_TOP_SYMBOLS:
             continue
         raw = (sym_repl_dir / rel).read_bytes()
         assert raw[:8] == b"\x89PNG\r\n\x1a\n", rel

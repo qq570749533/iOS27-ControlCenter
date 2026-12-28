@@ -29,9 +29,7 @@ FOUNDATION_EXPORT BOOL C27FiveIsPresented(void);
 FOUNDATION_EXPORT BOOL C27FiveIsPreparing(void);
 FOUNDATION_EXPORT id C27FiveLiveShell(void);
 FOUNDATION_EXPORT NSUInteger C27FivePresentationGeneration(void);
-FOUNDATION_EXPORT void C27DataSwitchActivate(void);
 FOUNDATION_EXPORT UIView *C27FiveNativeMaterial(NSString *recipe);
-FOUNDATION_EXPORT void C27FiveResolveCarrierNames(id client, void (^completion)(NSDictionary<NSNumber *,NSString *> *names));
 
 // A real native C27ButtonModuleView owns its own module, controller, state and targets.
 @interface C27FiveModuleHost : UIView
@@ -46,7 +44,4 @@ FOUNDATION_EXPORT void C27FiveResolveCarrierNames(id client, void (^completion)(
 - (id)c27ModuleInstance;
 @end
 
-FOUNDATION_EXPORT void C27DataSwitchOpenForHost(C27FiveModuleHost *host);
-FOUNDATION_EXPORT void C27DataSwitchInstallGestures(C27FiveModuleHost *host);
-FOUNDATION_EXPORT void C27DataSwitchRegisterHost(id module, C27FiveModuleHost *host);
 FOUNDATION_EXPORT void C27NativeLayoutRestoreInstall(void);

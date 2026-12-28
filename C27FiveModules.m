@@ -34,11 +34,6 @@ static id C27Object(id,NSString *);
 static void C27Void(id,NSString *);
 static void C27Set(id,NSString *,id);
 static C27FiveModuleHost *C27Owner(id);
-extern BOOL C27CellularRateOpenForController(id controller,UIView *source);
-static BOOL C27RateController(id controller) {
-    Class cls=objc_getClass("CCCellularRateModuleViewController");
-    return cls && [controller isKindOfClass:cls];
-}
 
 @interface C27FiveModuleHost () <UIGestureRecognizerDelegate,UIContextMenuInteractionDelegate>
 @property(nonatomic,copy,readwrite) NSString *slotID;
@@ -332,7 +327,6 @@ static BOOL C27HasSlider(UIView *view,NSUInteger depth) {
                 self.moduleView=wrapper; self.nativeHost=native; C27Remember(native,self);
                 self.moduleView.hidden=YES; self.moduleView.userInteractionEnabled=NO;
                 [self addSubview:self.moduleView]; [gHosts addObject:self];
-                C27DataSwitchRegisterHost(C27Module(self),self);
             }
         }
     } @catch (__unused NSException *e) { self.failure=@"原模块初始化异常"; }
@@ -369,11 +363,8 @@ static BOOL C27HasSlider(UIView *view,NSUInteger depth) {
     if (self.window && gPresented) [self refresh];
     else if (!self.window) { C27RestoreLiveGlyph(self); C27Void(self.nativeHost,@"controlCenterDidDismiss"); }
 }
-- (BOOL)isDataSwitch { Class cls=objc_getClass("CCSwitchDataModuleViewController"); return cls && [C27Controller(self) isKindOfClass:cls]; }
 - (void)tap:(id)sender {
     (void)sender; if (!C27FiveIsPresented() || C27Editing() || self.closed || self.failure) return;
-    if (C27RateController(C27Controller(self))) { C27CellularRateOpenForController(C27Controller(self),self.nativeHost); return; }
-    if ([self isDataSwitch]) { C27DataSwitchOpenForHost(self); return; }
     id button=C27Button(self); id vc=C27Controller(self); SEL action=NSSelectorFromString(@"buttonTapped:forEvent:");
     if (C27Method(vc,action,"v",@[@"@",@"@"])) ((void(*)(id,SEL,id,id))objc_msgSend)(vc,action,button,nil);
     else if ([button isKindOfClass:UIControl.class]) {
@@ -387,15 +378,13 @@ static BOOL C27HasSlider(UIView *view,NSUInteger depth) {
 }
 - (BOOL)canHold {
     if (!C27FiveIsPresented() || self.closed || self.failure || !self.window || self.hidden || !self.userInteractionEnabled || C27Editing() || C27Expanded(self)) return NO;
-    if (C27RateController(C27Controller(self)) || [self isDataSwitch] || C27State(self.nativeHost,@"hasContextMenu",NO) || C27State(self.nativeHost,@"canExpand",NO)) return YES;
+    if (C27State(self.nativeHost,@"hasContextMenu",NO) || C27State(self.nativeHost,@"canExpand",NO)) return YES;
     // Preserve explicitly supported controller long-press actions; a simple
     // toggle with no panel must never be toggled a second time by a hold.
     return C27Method(C27Controller(self),NSSelectorFromString(@"c27PerformLongPress"),"B",@[]);
 }
 - (void)openNativePanel {
     if (![self canHold]) return;
-    if (C27RateController(C27Controller(self))) { C27CellularRateOpenForController(C27Controller(self),self.nativeHost); return; }
-    if ([self isDataSwitch]) { C27DataSwitchOpenForHost(self); return; }
     if (C27State(self.nativeHost,@"hasContextMenu",NO)) {
         __weak C27FiveModuleHost *weakHost=self;
         C27PressPresentMenu(self.roundButton,^UIContextMenuConfiguration *(UIContextMenuInteraction *interaction,CGPoint point){
@@ -414,7 +403,6 @@ static BOOL C27HasSlider(UIView *view,NSUInteger depth) {
 }
 - (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction *)interaction configurationForMenuAtLocation:(CGPoint)point {
     if (C27Editing() || self.closed || self.failure) return nil;
-    if ([self isDataSwitch]) { C27DataSwitchOpenForHost(self); return nil; }
     if (!C27State(self.nativeHost,@"hasContextMenu",NO)) return nil;
     SEL configure=@selector(contextMenuInteraction:configurationForMenuAtLocation:);
     if (C27Method(self.nativeHost,configure,"@",@[@"@",@"{CGPoint=dd}"]))
