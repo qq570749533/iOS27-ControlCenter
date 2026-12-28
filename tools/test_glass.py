@@ -285,3 +285,18 @@ cleanup=host.split('void C27GlassEndPresentation(void) {',1)[1].split('static vo
 assert 'if (C27FiveIsPresented()) return;' in cleanup
 assert 'for (C27GlassSuppression *s in suppressions.allObjects) [s restore];' in cleanup
 print('EDIT_OUTLINE_ONLY_SCOPE_ABI_AND_RESTORE_GUARDS_OK (source guards, not device)')
+
+# r5 regressions: focus plate must never size from the full-screen
+# C27FocusView container; stepped rim must not adopt the anchor native
+# clock (it bypasses slider-body alignment); fill capsule mask must
+# replace a native rectangular mask instead of being vetoed by it.
+assert 'C27FocusPanelGeometry' not in host
+focus_sync=host.split('static void C27FocusSyncPresentation',1)[1].split('@implementation C27FocusFrameObserver',1)[0]
+assert 'focus.bounds' not in focus_sync and 'anchor.layer.presentationLayer' in focus_sync
+assert 'b.glass.superview!=anchor.superview' in focus_sync
+clock=(root/'C27SliderClock.inc').read_text()
+assert 'binding.rimFront || C27GlassIs(slider,"CCUISteppedSliderView")' in clock
+pill=(root/'C27GlassPillRadius.inc').read_text()
+assert '!state.fillLayer.mask ||' not in pill
+assert pill.count('state.fillLayer.mask != state.maskLayer')>=3
+print('R5_FOCUS_ANCHOR_ONLY_AND_STEPPED_RIM_GUARDS_OK')
