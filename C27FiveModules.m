@@ -43,6 +43,7 @@ static C27FiveModuleHost *C27Owner(id);
 @property(nonatomic,strong) UIControl *roundButton;
 @property(nonatomic,strong) id instance;
 @property(nonatomic) BOOL syncing;
+@property(nonatomic) NSUInteger lastSyncSignature;
 @property(nonatomic) BOOL closed;
 @property(nonatomic,strong) UIImage *sourceGlyph;
 @property(nonatomic,strong) UIImage *boundedGlyph;
@@ -230,7 +231,14 @@ static void C27CompactSync(C27FiveModuleHost *host) {
         // UIImage alternative. Modules with an active package also expose a
         // small static glyph; preferring that image discarded the real sizing.
         UIView *package=C27GlyphPackageView(button);
-        if (package && C27UseLiveGlyph(host,package)) return;
+        if (package && C27UseLiveGlyph(host,package)) { host.lastSyncSignature=0; return; }
+        // Dirty check: identical state/bounds/glyph/color as last sync and no
+        // live package to reposition -> nothing below can change the result.
+        NSUInteger signature=((NSUInteger)(uintptr_t)button*1315423911u) ^ (selected?0x9e3779b9u:0) ^ (enabled?0x85ebca6bu:0)
+            ^ (NSUInteger)(uintptr_t)color ^ (NSUInteger)(host.bounds.size.width*4) ^ ((NSUInteger)(host.bounds.size.height*4)<<16)
+            ^ (NSUInteger)(uintptr_t)C27Object(button,@"glyphImage");
+        if (signature && signature==host.lastSyncSignature && host.sourceGlyph && !host.liveGlyph) return;
+        host.lastSyncSignature=signature;
         C27RestoreLiveGlyph(host);
         UIImage *image=C27Glyph(host,selected);
         if (!image) image=C27GlyphFallbackForSlot(host.slotID);
@@ -244,15 +252,16 @@ static void C27CompactSync(C27FiveModuleHost *host) {
         if (C27Method(host.roundButton,scale,"v",@[@"d"])) ((void(*)(id,SEL,double))objc_msgSend)(host.roundButton,scale,1.0);
     } @finally { host.syncing=NO; }
 }
-static void C27Isolation(C27FiveModuleHost *host) {
+static void C27IsolationSync(C27FiveModuleHost *host, BOOL sync) {
     if (!host || host.closed || !host.moduleView) return;
     // Original surface remains untouched. Only its outer compact wrapper is
     // hidden; when Shell reparents content to its expanded container it is
     // fully visible, with the original platter/material and controller intact.
-    host.moduleView.hidden=YES;
-    host.moduleView.userInteractionEnabled=NO;
-    C27CompactSync(host);
+    if (!host.moduleView.hidden) host.moduleView.hidden=YES;
+    if (host.moduleView.userInteractionEnabled) host.moduleView.userInteractionEnabled=NO;
+    if (sync) C27CompactSync(host);
 }
+static void C27Isolation(C27FiveModuleHost *host) { C27IsolationSync(host,YES); }
 static void (*oLayout)(id,SEL), (*oRefresh)(id,SEL), (*oMove)(id,SEL), (*oPrepare)(id,SEL), (*oState)(id,SEL);
 static void (*oExpanded)(id,SEL,BOOL);
 static void (*oObserve)(id,SEL,NSString *,id,NSDictionary *,void *);
@@ -353,8 +362,10 @@ static BOOL C27HasSlider(UIView *view,NSUInteger depth) {
     [super layoutSubviews];if (!CGRectEqualToRect(self.roundButton.frame,self.bounds)) self.roundButton.frame=self.bounds;
     C27PressUpdate(self.roundButton,!self.closed && !self.failure && !C27Editing() && !C27Expanded(self));
     if (!C27Expanded(self)) {
-        self.moduleView.transform=CGAffineTransformIdentity; self.moduleView.frame=self.bounds;
-        [self.moduleView setNeedsLayout]; [self.moduleView layoutIfNeeded];
+        BOOL frameChanged=!CGRectEqualToRect(self.moduleView.frame,self.bounds);
+        if (!CGAffineTransformIsIdentity(self.moduleView.transform)) self.moduleView.transform=CGAffineTransformIdentity;
+        if (frameChanged) self.moduleView.frame=self.bounds;
+        if (frameChanged || self.moduleView.layer.needsLayout) { [self.moduleView setNeedsLayout]; [self.moduleView layoutIfNeeded]; }
     }
     C27Isolation(self);
 }
@@ -412,7 +423,9 @@ static BOOL C27HasSlider(UIView *view,NSUInteger depth) {
 - (id)c27ModuleInstance { return C27Module(self); }
 - (void)refresh {
     if (!gPresented || !self.window || self.hidden || self.closed) return;
-    C27Void(self.nativeHost,@"refresh"); C27Void(self.nativeHost,@"ensureAppeared"); C27CompactSync(self); C27Isolation(self);
+    // Native refresh hook already ran CompactSync; explicit sync covers
+    // ensureAppeared state, isolation then needs no third sync.
+    C27Void(self.nativeHost,@"refresh"); C27Void(self.nativeHost,@"ensureAppeared"); C27CompactSync(self); C27IsolationSync(self,NO);
 }
 - (void)close {
     if (self.closed) return;

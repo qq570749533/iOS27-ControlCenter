@@ -418,7 +418,8 @@ def overlay_ios27_assets(entries, prefix):
     removed = set()
 
     # 1. Per on-device test, Packages/ keeps only Brightness.ca; the 27.3 overlay
-    #    animation set is not injected. (Manifest retained as source record.)
+    #    animation set is not injected and its .ca payloads were removed from
+    #    the repo (manifest retained as source record; re-import to restore).
     pkg27_root = ROOT / "Resources/Packages27"
     pkg27_manifest = json.loads((pkg27_root / "manifest.json").read_text(encoding="utf-8"))
     for ca_name, meta in sorted(pkg27_manifest["packages"].items()):

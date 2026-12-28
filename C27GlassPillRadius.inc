@@ -858,10 +858,10 @@ static void C27PillUpdateSteppedSliderMasks(UIView *slider, BOOL usePresentation
             [queue addObject:sub];
             [depths addObject:@1];
         }
-        NSUInteger budget = 128;
-        while (queue.count && budget--) {
-            UIView *node = queue.firstObject; [queue removeObjectAtIndex:0];
-            NSUInteger depth = depths.firstObject.unsignedIntegerValue; [depths removeObjectAtIndex:0];
+        NSUInteger budget = 128, cursor = 0;
+        while (cursor < queue.count && budget--) {
+            UIView *node = queue[cursor];
+            NSUInteger depth = depths[cursor].unsignedIntegerValue; cursor++;
             if ([node isKindOfClass:C27GlassView.class] || node == refView ||
                 node == fillView || node == glyphView) continue;
             CALayer *nodeSample = usePresentation ? (node.layer.presentationLayer ?: node.layer) : node.layer;
@@ -1042,10 +1042,9 @@ static void C27PillSyncSliderView(UIView *slider) {
 static void C27PillSyncSliders(UIView *owner) {
     if (!NSThread.isMainThread || !owner) return;
     NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:owner];
-    NSUInteger budget = 64;
-    while (queue.count && budget--) {
-        UIView *v = queue.firstObject;
-        [queue removeObjectAtIndex:0];
+    NSUInteger budget = 64, cursor = 0;
+    while (cursor < queue.count && budget--) {
+        UIView *v = queue[cursor++];
         if (C27GlassSliderView(v) || C27GlassIs(v, "MRUContinuousSliderView")) {
             C27PillSyncSliderView(v);
             continue;
@@ -1059,10 +1058,9 @@ static void C27PillSyncSliders(UIView *owner) {
             UIView *bgView = [(UIViewController *)bgvc view];
             if (bgView && bgView != owner) {
                 NSMutableArray<UIView *> *bq = [NSMutableArray arrayWithObject:bgView];
-                NSUInteger bbudget = 64;
-                while (bq.count && bbudget--) {
-                    UIView *v = bq.firstObject;
-                    [bq removeObjectAtIndex:0];
+                NSUInteger bbudget = 64, bcursor = 0;
+                while (bcursor < bq.count && bbudget--) {
+                    UIView *v = bq[bcursor++];
                     if (C27GlassSliderView(v) || C27GlassIs(v, "MRUContinuousSliderView")) {
                         C27PillSyncSliderView(v);
                         continue;

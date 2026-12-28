@@ -114,7 +114,7 @@ static void C27PowerUserspaceRun(UIView *anchor) {
             if (!error) error=posix_spawn_file_actions_addclose(&actions,descriptors[0]);
             if (!error) error=posix_spawn_file_actions_addclose(&actions,descriptors[1]);
             pid_t pid=0;char *argv[]={(char *)file,"--userspace",NULL};
-            if (!error) error=posix_spawn(&pid,file,&actions,NULL,argv,environ);
+            if (!error) error=posix_spawn(&pid,file,&actions,NULL,argv,(char *[]){NULL});
             posix_spawn_file_actions_destroy(&actions);close(descriptors[1]);
             if (!error) {
                 NSMutableData *output=[NSMutableData data];char buffer[512];ssize_t size;

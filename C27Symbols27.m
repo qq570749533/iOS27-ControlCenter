@@ -1,4 +1,5 @@
 #import "C27Symbols27.h"
+#import "C27Five.h"
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 #import <mach-o/dyld.h>
@@ -108,6 +109,7 @@ static void C27Symbols27RefreshCC27Ranges(void);
 static BOOL C27Symbols27AddrInCC27(const void *rawAddr);
 static NSString *C27Symbols27ResolveDir(void);
 static void C27Symbols27EnsureLoaded(void);
+static BOOL C27Symbols27LookupAllowed(const void *caller);
 static NSString *C27Symbols27Canonical(NSString *name);
 static C27Sym27ParsedCfg *C27Symbols27ParseConfig(UIImageConfiguration *config);
 static BOOL C27Symbols27ConfigIsBold(UIImageConfiguration *config);
@@ -674,9 +676,15 @@ static UIImage *C27Symbols27ReapplyConfig(UIImage *img, UIImageConfiguration *co
     return nil;
 }
 
+// Presentation gate: atlas lookup only while Control Center is presented or
+// the caller is inside the CC27 module image. Tagged-image fixups below stay
+// ungated so already-replaced glyphs keep resizing correctly after dismiss.
+static BOOL C27Symbols27LookupAllowed(const void *caller) {
+    return C27FiveIsPresented() || C27Symbols27AddrInCC27(caller);
+}
 static id C27HookSysImg(id self, SEL cmd, NSString *name) {
     id orig = oSysImg ? oSysImg(self, cmd, name) : nil;
-    if (gInSymbols27 || ![name isKindOfClass:NSString.class]) return orig;
+    if (gInSymbols27 || ![name isKindOfClass:NSString.class] || !C27Symbols27LookupAllowed(__builtin_return_address(0))) return orig;
     gInSymbols27 = YES;
     UIImage *res = C27Symbols27Lookup(name, nil, [orig isKindOfClass:UIImage.class] ? orig : nil, NO);
     gInSymbols27 = NO;
@@ -685,7 +693,7 @@ static id C27HookSysImg(id self, SEL cmd, NSString *name) {
 
 static id C27HookSysImgCfg(id self, SEL cmd, NSString *name, UIImageConfiguration *config) {
     id orig = oSysImgCfg ? oSysImgCfg(self, cmd, name, config) : nil;
-    if (gInSymbols27 || ![name isKindOfClass:NSString.class]) return orig;
+    if (gInSymbols27 || ![name isKindOfClass:NSString.class] || !C27Symbols27LookupAllowed(__builtin_return_address(0))) return orig;
     gInSymbols27 = YES;
     UIImage *res = C27Symbols27Lookup(name, config, [orig isKindOfClass:UIImage.class] ? orig : nil, NO);
     gInSymbols27 = NO;
@@ -694,7 +702,7 @@ static id C27HookSysImgCfg(id self, SEL cmd, NSString *name, UIImageConfiguratio
 
 static id C27HookPrivSysImg(id self, SEL cmd, NSString *name) {
     id orig = oPrivSysImg ? oPrivSysImg(self, cmd, name) : nil;
-    if (gInSymbols27 || ![name isKindOfClass:NSString.class]) return orig;
+    if (gInSymbols27 || ![name isKindOfClass:NSString.class] || !C27Symbols27LookupAllowed(__builtin_return_address(0))) return orig;
     gInSymbols27 = YES;
     UIImage *res = C27Symbols27Lookup(name, nil, [orig isKindOfClass:UIImage.class] ? orig : nil, YES);
     gInSymbols27 = NO;
@@ -703,7 +711,7 @@ static id C27HookPrivSysImg(id self, SEL cmd, NSString *name) {
 
 static id C27HookPrivSysImgCfg(id self, SEL cmd, NSString *name, UIImageConfiguration *config) {
     id orig = oPrivSysImgCfg ? oPrivSysImgCfg(self, cmd, name, config) : nil;
-    if (gInSymbols27 || ![name isKindOfClass:NSString.class]) return orig;
+    if (gInSymbols27 || ![name isKindOfClass:NSString.class] || !C27Symbols27LookupAllowed(__builtin_return_address(0))) return orig;
     gInSymbols27 = YES;
     UIImage *res = C27Symbols27Lookup(name, config, [orig isKindOfClass:UIImage.class] ? orig : nil, YES);
     gInSymbols27 = NO;
@@ -712,7 +720,7 @@ static id C27HookPrivSysImgCfg(id self, SEL cmd, NSString *name, UIImageConfigur
 
 static id C27HookNamedInBundle(id self, SEL cmd, NSString *name, NSBundle *bundle, UITraitCollection *traits) {
     id orig = oNamedInBundle ? oNamedInBundle(self, cmd, name, bundle, traits) : nil;
-    if (gInSymbols27 || !bundle || ![name isKindOfClass:NSString.class]) return orig;
+    if (gInSymbols27 || !bundle || ![name isKindOfClass:NSString.class] || !C27Symbols27LookupAllowed(__builtin_return_address(0))) return orig;
     if (bundle != gSym27HearingBundle) {
         if (gSym27HearingBundle != nil) return orig;
         if (![bundle isKindOfClass:NSBundle.class]) return orig;

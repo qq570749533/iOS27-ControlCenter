@@ -750,9 +750,9 @@ static UIView *C27GlassFindHearingStack(UIView *root, NSUInteger depth) {
     if (depth == 0) {
         // Fallback: first UIStackView inside UIScrollView of HACCShortcutViewController
         NSMutableArray<UIView *> *todo = [NSMutableArray arrayWithObject:root];
-        NSUInteger budget = 256;
-        while (todo.count && budget--) {
-            UIView *node = todo.firstObject; [todo removeObjectAtIndex:0];
+        NSUInteger budget = 256, cursor = 0;
+        while (cursor < todo.count && budget--) {
+            UIView *node = todo[cursor++];
             if ([node isKindOfClass:UIStackView.class]) return node;
             if (C27GlassIsMaterial(node) || [node isKindOfClass:C27GlassView.class]) continue;
             for (UIView *sub in node.subviews) [todo addObject:sub];
@@ -980,10 +980,10 @@ static BOOL C27GlassVisitHearingCards(UIView *hostView, UIView *scope, NSMutable
 static BOOL C27GlassScanHearingInRoot(UIView *root, BOOL skipPaging, NSMutableSet<UIView *> *seen) {
     if (!root || root.hidden || root.alpha <= 0.01) return NO;
     NSMutableArray<UIView *> *todo = [NSMutableArray arrayWithObject:root];
-    NSUInteger budget = 512;
+    NSUInteger budget = 512, cursor = 0;
     BOOL foundAny = NO;
-    while (todo.count && budget--) {
-        UIView *node = todo.firstObject; [todo removeObjectAtIndex:0];
+    while (cursor < todo.count && budget--) {
+        UIView *node = todo[cursor++];
         if (!node || node.hidden || node.alpha <= 0.01 || [node isKindOfClass:C27GlassView.class]) continue;
         if (C27GlassIsHearingHostView(node)) {
             if (C27GlassVisitHearingCards(node, node, seen)) foundAny = YES;

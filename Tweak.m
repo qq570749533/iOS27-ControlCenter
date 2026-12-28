@@ -137,22 +137,24 @@ static BOOL Parts(id view, NSArray **buttons, NSArray **tiles, UIView **cluster)
     for (NSInteger i=0;i<7;i++) if (![b[i] isKindOfClass:UIControl.class] || [b[i] tag]!=i || ![t[i] isKindOfClass:UIView.class]) return NO;
     if (buttons) *buttons=b; if (tiles) *tiles=t; if (cluster) *cluster=c; return YES;
 }
-static BOOL C27Managed(UIView *view) {
+static BOOL C27ManagedParts(UIView *view, NSArray **buttons, UIView **cluster) {
     id live=C27FiveObject(C27Shell(),NSSelectorFromString(@"moduleViews")); UIView *module=C27OuterModule(view);
-    return module && [live isKindOfClass:NSArray.class] && [live containsObject:module] && Parts(view,NULL,NULL,NULL);
+    return module && [live isKindOfClass:NSArray.class] && [live containsObject:module] && Parts(view,buttons,NULL,cluster);
 }
+static BOOL C27Managed(UIView *view) { return C27ManagedParts(view,NULL,NULL); }
 static CGSize C27CompactSize(UIView *view) {
     UIView *module=C27OuterModule(view); C27Position positions[7];
     CGSize size=module.bounds.size;
     if (C27CalculatePositions((int)gMode,size.width,size.height,positions)>0) return size;
     return view.bounds.size;
 }
-static BOOL Eligible(UIView *view) {
+static BOOL EligibleManaged(UIView *view) {
     C27Position p[7]; CGSize size=C27CompactSize(view);
-    return (gC27Presented || C27FiveIsPreparing()) && C27FiveIsPresented() && (view.window || C27FiveIsPreparing()) && gMode && C27Managed(view) && !C27FiveBool(view,NSSelectorFromString(@"isExpanded")) &&
+    return (gC27Presented || C27FiveIsPreparing()) && C27FiveIsPresented() && (view.window || C27FiveIsPreparing()) && gMode && !C27FiveBool(view,NSSelectorFromString(@"isExpanded")) &&
         !C27FiveBool(view,NSSelectorFromString(@"isImplicitlyExpanded")) &&
         C27CalculatePositions((int)gMode,size.width,size.height,p)>0;
 }
+static BOOL Eligible(UIView *view) { return C27Managed(view) && EligibleManaged(view); }
 static void Restore(UIView *view, BOOL removeHosts) {
     UIView *cluster=C27FiveGet(view,@"_cluster"); if ([cluster isKindOfClass:UIView.class]) cluster.hidden=NO;
     C27FiveState *state=State(view,NO); if (!state) return;
@@ -189,12 +191,12 @@ static void Apply(UIView *view) {
 static void ApplyVisible(UIView *view) {
     if (!gConfigLoaded) LoadConfig();
     C27FiveState *existing=State(view,NO);
-    BOOL managed=gMode && C27Managed(view);
+    NSArray *buttons=nil; UIView *cluster=nil;
+    BOOL managed=gMode && C27ManagedParts(view,&buttons,&cluster);
     if (!managed) { Restore(view,gMode==0); return; }
-    UIView *cluster=C27FiveGet(view,@"_cluster");
     // Original compact buttons are never repositioned or restored into a live
     // animation. They continue to own the native expanded-card lifecycle.
-    if (!Eligible(view)) {
+    if (!EligibleManaged(view)) {
         BOOL expanded=C27FiveBool(view,NSSelectorFromString(@"isExpanded")) || C27FiveBool(view,NSSelectorFromString(@"isImplicitlyExpanded"));
         if (!expanded) { Restore(view,NO); return; }
         cluster.hidden=existing.compactBar!=nil;
@@ -203,7 +205,6 @@ static void ApplyVisible(UIView *view) {
         existing.compactBar.alpha=cluster.alpha; existing.compactBar.userInteractionEnabled=NO; return;
     }
     cluster.hidden=YES;
-    NSArray *buttons; if (!Parts(view,&buttons,NULL,NULL)) return;
     C27FiveState *state=State(view,YES);
     if (!state.compactBar) {
         state.compactBar=[[UIView alloc] initWithFrame:view.bounds]; state.compactBar.backgroundColor=UIColor.clearColor;
@@ -263,10 +264,12 @@ static void ApplyVisible(UIView *view) {
         } else {
             // Keep the auxiliary icons' geometry, disabled individual touches
             // and their single whole-area expand control exactly as before.
-            v.frame=CGRectMake(p[i].x,p[i].y,p[i].side,p[i].side);v.hidden=NO;v.alpha=1;v.userInteractionEnabled=NO;
+            CGRect frame=CGRectMake(p[i].x,p[i].y,p[i].side,p[i].side);
+            if (!CGRectEqualToRect(v.frame,frame)) { v.frame=frame; [v setNeedsLayout]; }
+            if (v.hidden) v.hidden=NO; if (v.alpha!=1) v.alpha=1; if (v.userInteractionEnabled) v.userInteractionEnabled=NO;
             if ([v isKindOfClass:UIControl.class]) C27PressUpdate(v,NO);
         }
-        [v setNeedsLayout];
+        if (p[i].primary) [v setNeedsLayout];
         if (!p[i].primary) auxiliary=CGRectIsNull(auxiliary)?v.frame:CGRectUnion(auxiliary,v.frame);
         if ([v isKindOfClass:C27FiveModuleHost.class]) [(C27FiveModuleHost *)v refresh];
     }
