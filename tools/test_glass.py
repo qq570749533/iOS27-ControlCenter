@@ -300,3 +300,13 @@ pill=(root/'C27GlassPillRadius.inc').read_text()
 assert '!state.fillLayer.mask ||' not in pill
 assert pill.count('state.fillLayer.mask != state.maskLayer')>=3
 print('R5_FOCUS_ANCHOR_ONLY_AND_STEPPED_RIM_GUARDS_OK')
+
+# r6 regressions: stepped layout hook must install even when
+# layoutSubviews is inherited; segment masks/body clip must not be
+# gated on module-strip classification.
+slider_inc=(root/'C27GlassSlider.inc').read_text()
+assert 'i==3 || class_getInstanceMethod(cls,layoutSel)' in slider_inc
+assert 'C27PillUpdateSteppedSliderMasks(slider,NO);' in slider_inc
+assert 'if (!C27PillSliderInCC27(slider)) return;' in pill
+assert 'slider.clipsToBounds = YES;' in pill
+print('R6_STEPPED_LAYOUT_HOOK_AND_BODY_CLIP_OK')
