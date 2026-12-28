@@ -128,6 +128,7 @@ PREFIX = r'''
 - (void)removeFromSuperview;
 - (void)insertSubview:(UIView *)view atIndex:(NSInteger)index;
 - (void)insertSubview:(UIView *)view aboveSubview:(UIView *)sibling;
+- (void)bringSubviewToFront:(UIView *)view;
 @end
 @implementation UIView
 - (instancetype)init {
@@ -157,6 +158,29 @@ PREFIX = r'''
     NSUInteger i=[self.children indexOfObjectIdenticalTo:sibling];
     [self insertSubview:v atIndex:i==NSNotFound ? (NSInteger)self.children.count : (NSInteger)i+1];
 }
+- (void)bringSubviewToFront:(UIView *)v {
+    if (v.superview!=self) return;
+    [self.children removeObjectIdenticalTo:v];
+    [self.children addObject:v];
+    [v.layer removeFromSuperlayer];
+    [self.layer addSublayer:v.layer];
+}
+@end
+@interface UIBezierPath : NSObject
+@property(nonatomic,readonly) CGPathRef CGPath;
++ (instancetype)bezierPathWithRoundedRect:(CGRect)rect cornerRadius:(CGFloat)radius;
+- (void)appendPath:(UIBezierPath *)path;
+@end
+@implementation UIBezierPath { CGMutablePathRef _path; }
++ (instancetype)bezierPathWithRoundedRect:(CGRect)rect cornerRadius:(CGFloat)radius {
+    UIBezierPath *p=[self new];
+    p->_path=CGPathCreateMutable();
+    CGPathAddRoundedRect(p->_path,NULL,rect,radius,radius);
+    return p;
+}
+- (void)appendPath:(UIBezierPath *)path { CGPathAddPath(_path,NULL,path.CGPath); }
+- (CGPathRef)CGPath { return _path; }
+- (void)dealloc { if (_path) CGPathRelease(_path); }
 @end
 @interface UIControl : UIView
 @property(nonatomic) BOOL selected;
@@ -461,7 +485,7 @@ def production_source():
     slider = (ROOT / 'C27GlassSlider.inc').read_text()
     host_names = ('C27GlassFiniteRect', 'C27GlassIs', 'C27GlassIvar',
                   'C27GlassSliderView', 'C27GlassNativeRadius',
-                  'C27GlassSetBackdropPaused', 'C27GlassRestoreMask',
+                  'C27GlassSetBackdropPaused', 'C27GlassRestoreMask', 'C27GlassSyncRimFront',
                   'C27GlassApplyVisibility')
     slider_names = ('C27SliderDarkBase', 'C27SliderUpdateColorLease',
                     'C27SliderCanFollowAnchor', 'C27SliderRehomeGlass',
