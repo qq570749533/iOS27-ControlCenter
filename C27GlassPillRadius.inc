@@ -827,7 +827,10 @@ static void C27PillUpdateSteppedSliderMasks(UIView *slider, BOOL usePresentation
         if (!CGRectEqualToRect(mask.frame, capInTarget)) mask.frame = capInTarget;
         if (fabs(mask.cornerRadius - insetPill) > 0.01) mask.cornerRadius = insetPill;
         if (mask.cornerCurve != kCACornerCurveCircular) mask.cornerCurve = kCACornerCurveCircular;
-        if (!targetLayer.mask || targetLayer.mask == mask) targetLayer.mask = mask;
+        // Step/separator layers carry a native rectangular mask; keeping it
+        // leaves the white selected segment as a square overflowing the
+        // capsule. Our inset capsule clip must replace it.
+        if (targetLayer.mask != mask) targetLayer.mask = mask;
     };
 
     void (^applyCapsuleMask)(UIView *, BOOL) = ^(UIView *target, BOOL clearCornerRadius) {
