@@ -321,8 +321,8 @@ assert 'const CGFloat bodyInset = 0.0;' in pill
 assert 'applyCapsuleMask(fillView, YES);' in pill
 host=(root/'C27GlassHost.m').read_text()
 assert 'CGRect outer=local;' in host
-assert 'VERSION = "2.0.28"' in (root/'tools/package.py').read_text()
-assert 'iOS27-ControlCenter-2.0.28-dual' in (root/'.github/workflows/build.yml').read_text()
+assert 'VERSION = "2.0.29"' in (root/'tools/package.py').read_text()
+assert 'iOS27-ControlCenter-2.0.29-dual' in (root/'.github/workflows/build.yml').read_text()
 assert 'runs-on: macos-15-intel' in (root/'.github/workflows/build.yml').read_text()
 print('R8_STEPPED_BODY_REF_INSET_FILL_MASK_OK')
 
