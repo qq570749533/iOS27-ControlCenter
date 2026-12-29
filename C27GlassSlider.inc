@@ -660,9 +660,71 @@ static void C27SliderSyncHook(UIView *slider) {
     C27SliderSyncGeometry(slider);
 }
 
+
+// r7 DIAGNOSTIC (temporary, remove after Text Size evidence is in):
+// magenta dot + border on every CCUISteppedSliderView, installed from the
+// layout hook BEFORE C27SliderSyncHook's shell-root gate. Dot visible =
+// hook reaches the real view. Green border = inside shell _root (sync
+// path allowed); red border = blocked by that gate. Log appended to
+// /var/mobile/Library/Caches/c27-stepped-diag.log (throttled).
+static char c27SteppedDiagDotKey;
+static void C27SteppedDiagMark(UIView *slider) {
+    if (!NSThread.isMainThread || !slider) return;
+    UIView *root=C27GlassIvar(C27FiveLiveShell(),"_root");
+    BOOL inRoot=root && [slider isDescendantOfView:root];
+    UIView *dot=objc_getAssociatedObject(slider,&c27SteppedDiagDotKey);
+    if (!dot) {
+        dot=[[UIView alloc] init];
+        dot.backgroundColor=UIColor.magentaColor;
+        dot.layer.cornerRadius=6;
+        dot.userInteractionEnabled=NO;
+        objc_setAssociatedObject(slider,&c27SteppedDiagDotKey,dot,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [slider addSubview:dot];
+    }
+    dot.frame=CGRectMake((slider.bounds.size.width-12)/2,4,12,12);
+    [slider bringSubviewToFront:dot];
+    slider.layer.borderWidth=3;
+    slider.layer.borderColor=(inRoot?UIColor.greenColor:UIColor.redColor).CGColor;
+    static CFAbsoluteTime last=0;
+    CFAbsoluteTime now=CFAbsoluteTimeGetCurrent();
+    if (now-last<0.3) return;
+    last=now;
+    NSMutableString *chain=[NSMutableString string];
+    UIView *node=slider;
+    for (int i=0;node && i<8;i++) { [chain appendFormat:@"%@>",NSStringFromClass(node.class)]; node=node.superview; }
+    NSString *line=[NSString stringWithFormat:@"%@ bounds=%@ window=%d inRoot=%d clips=%d radius=%.1f chain=%@\n",
+        NSDate.date,NSStringFromCGRect(slider.bounds),slider.window!=nil,inRoot,
+        slider.clipsToBounds,slider.layer.cornerRadius,chain];
+    NSLog(@"[C27SteppedDiag] %@",line);
+    NSString *path=@"/var/mobile/Library/Caches/c27-stepped-diag.log";
+    NSFileHandle *fh=[NSFileHandle fileHandleForWritingAtPath:path];
+    if (!fh) {
+        [NSFileManager.defaultManager createFileAtPath:path contents:nil attributes:nil];
+        fh=[NSFileHandle fileHandleForWritingAtPath:path];
+    }
+    if (fh) { [fh seekToEndOfFile]; [fh writeData:[line dataUsingEncoding:NSUTF8StringEncoding]]; [fh closeFile]; }
+    // Late reassert: after native layout settles, re-apply body capsule
+    // clip so a native reset after our layout pass cannot win.
+    __weak UIView *weakSlider=slider;
+    dispatch_async(dispatch_get_main_queue(),^{
+        UIView *s=weakSlider;
+        if (!s || !s.window) return;
+        CGFloat r=MIN(s.bounds.size.width,s.bounds.size.height)*0.5;
+        if (r>0) {
+            s.clipsToBounds=YES;
+            s.layer.cornerCurve=kCACornerCurveCircular;
+            if (fabs(s.layer.cornerRadius-r)>0.01) s.layer.cornerRadius=r;
+        }
+        C27PillUpdateSteppedSliderMasks(s,NO);
+        UIView *d=objc_getAssociatedObject(s,&c27SteppedDiagDotKey);
+        if (d) [s bringSubviewToFront:d];
+    });
+}
+
 #define C27_SLIDER_CLASS_HOOKS(I) \
 static void C27SliderLayout##I(id self, SEL cmd) { \
     if (c27SliderLayoutOriginal[I]) ((void(*)(id,SEL))c27SliderLayoutOriginal[I])(self,cmd); \
+    if (I==3) C27SteppedDiagMark(self); \
     C27SliderSyncHook(self); \
 } \
 static void C27SliderFluid##I(id self, SEL cmd, id update) { \
