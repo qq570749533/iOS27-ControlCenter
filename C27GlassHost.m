@@ -1942,9 +1942,95 @@ static void C27MediaClockAttach(UIView *media) {
 // Playing so bounds/position/cornerRadius mirror frame-for-frame and the
 // pill-to-panel radius transitions with the native animation, no jump.
 
+// r17: the Focus open/close animation does not always land as a CAAnimation
+// on _background itself (it can ride the row/container geometry), so the
+// native-clock mirror never fires and the plate only caught up on the 150ms
+// coalesced refresh -- pill glass with the option rows detached outside it,
+// snapping together at the end. Follow _background's presentation geometry
+// per frame while it is in flight instead. Size is clamped to 92% of the
+// window; never size from any fullscreen container bounds (r4 regression).
+static NSHashTable<UIView *> *c27FocusFollowViews;
+static CADisplayLink *c27FocusFollowLink;
+static NSUInteger c27FocusFollowSettled;
+static CFTimeInterval c27FocusFollowDeadline;
+
+static BOOL C27FocusFollowSyncOne(UIView *focus) {
+    UIView *anchor = C27GlassIvar(focus, "_background");
+    C27GlassBinding *binding = anchor ? objc_getAssociatedObject(anchor, &bindingKey) : nil;
+    if (!anchor || !binding || binding.inside || !binding.glass.window ||
+        anchor.superview != binding.glass.superview) return NO;
+    // Mirrored native clock already drives this plate frame-for-frame.
+    if (C27MediaClockIsActive(binding)) return YES;
+    CALayer *native = anchor.layer.presentationLayer ?: anchor.layer;
+    CGRect bounds = native.bounds;
+    if (!C27GlassFiniteRect(bounds) || !isfinite(native.position.x) ||
+        !isfinite(native.position.y) || !CATransform3DIsAffine(native.transform))
+        return NO;
+    CGSize win = binding.glass.window.bounds.size;
+    bounds.size.width = MIN(bounds.size.width, win.width * 0.92);
+    bounds.size.height = MIN(bounds.size.height, win.height * 0.92);
+    CGFloat radius = native.cornerRadius;
+    if (!isfinite(radius) || radius < 0) radius = anchor.layer.cornerRadius;
+    radius = MIN(radius, MIN(bounds.size.width, bounds.size.height) * 0.5);
+    BOOL inFlight = C27GlassLayerInFlight(anchor.layer) ||
+                    C27GlassLayerInFlight(focus.layer);
+    [CATransaction begin]; [CATransaction setDisableActions:YES];
+    binding.glass.layer.transform = native.transform;
+    binding.glass.layer.anchorPoint = native.anchorPoint;
+    binding.glass.layer.position = native.position;
+    [binding.glass followTransitionBounds:bounds radius:radius];
+    if (!inFlight) [binding.glass endTransitionGeometry];
+    [CATransaction commit];
+    return inFlight;
+}
+
+@interface C27FocusFollowTarget : NSObject
+- (void)tick:(CADisplayLink *)link;
+@end
+@implementation C27FocusFollowTarget
+- (void)tick:(CADisplayLink *)link {
+    BOOL busy = NO;
+    for (UIView *focus in c27FocusFollowViews.allObjects)
+        if (C27FocusFollowSyncOne(focus)) busy = YES;
+    if (busy) c27FocusFollowSettled = 0;
+    else c27FocusFollowSettled++;
+    if (c27FocusFollowSettled >= 3 ||
+        CACurrentMediaTime() > c27FocusFollowDeadline) {
+        [link invalidate];
+        if (c27FocusFollowLink == link) c27FocusFollowLink = nil;
+        c27FocusFollowSettled = 0;
+    }
+}
+@end
+
+static void C27FocusFollowStart(UIView *focus) {
+    UIView *anchor = C27GlassIvar(focus, "_background");
+    C27GlassBinding *binding = anchor ? objc_getAssociatedObject(anchor, &bindingKey) : nil;
+    if (!anchor || !binding || binding.inside) return;
+    BOOL mismatch = !CGRectEqualToRect(binding.glass.bounds, anchor.bounds) ||
+                    !CGPointEqualToPoint(binding.glass.layer.position, anchor.layer.position);
+    if (!mismatch && !C27GlassLayerInFlight(anchor.layer) &&
+        !C27GlassLayerInFlight(focus.layer)) return;
+    if (!c27FocusFollowViews)
+        c27FocusFollowViews = [NSHashTable weakObjectsHashTable];
+    [c27FocusFollowViews addObject:focus];
+    c27FocusFollowSettled = 0;
+    c27FocusFollowDeadline = CACurrentMediaTime() + 2.0;
+    if (c27FocusFollowLink) return;
+    static C27FocusFollowTarget *target;
+    if (!target) target = [C27FocusFollowTarget new];
+    c27FocusFollowLink = [CADisplayLink displayLinkWithTarget:target
+                                                      selector:@selector(tick:)];
+    if (@available(iOS 15.0, *))
+        c27FocusFollowLink.preferredFrameRateRange = CAFrameRateRangeMake(60, 120, 120);
+    [c27FocusFollowLink addToRunLoop:NSRunLoop.mainRunLoop
+                             forMode:NSRunLoopCommonModes];
+}
+
 static void C27FocusClockAttach(UIView *focus) {
     if (!NSThread.isMainThread || !C27GlassIs(focus, "C27FocusView")) return;
     C27GlassClockAttachAnchor(C27GlassIvar(focus, "_background"));
+    C27FocusFollowStart(focus);
 }
 
 // The native animator changes _material geometry in NowPlaying layout. Prefer
