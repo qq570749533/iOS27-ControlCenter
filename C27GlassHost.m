@@ -1957,9 +1957,6 @@ static void C27MediaClockAttach(UIView *media) {
 // window; never size from any fullscreen container bounds (r4 regression).
 static NSHashTable<UIView *> *c27FocusFollowViews;
 static CADisplayLink *c27FocusFollowLink;
-static NSUInteger c27FocusFollowSettled;
-static CFTimeInterval c27FocusFollowDeadline;
-static CFTimeInterval c27FocusFollowStarted;
 static char c27FocusFollowUnionKey;
 
 // r18: following _background's presentation geometry (r17) did not fix the
@@ -2012,7 +2009,14 @@ static BOOL C27FocusFollowSyncOne(UIView *focus) {
     target.size.width = MIN(target.size.width, win.width * 0.92);
     target.size.height = MIN(target.size.height, win.height * 0.92);
     NSValue *last = objc_getAssociatedObject(focus, &c27FocusFollowUnionKey);
-    BOOL changed = !last || !CGRectEqualToRect(target, last.CGRectValue);
+    // r19: resident follow -- while settled only the cheap union compare
+    // runs; no layer writes until the content actually moves (>0.5pt).
+    BOOL changed = !last ||
+        fabs(target.origin.x - last.CGRectValue.origin.x) > 0.5 ||
+        fabs(target.origin.y - last.CGRectValue.origin.y) > 0.5 ||
+        fabs(target.size.width - last.CGRectValue.size.width) > 0.5 ||
+        fabs(target.size.height - last.CGRectValue.size.height) > 0.5;
+    if (!changed) return NO;
     objc_setAssociatedObject(focus, &c27FocusFollowUnionKey,
                              [NSValue valueWithCGRect:target],
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -2058,7 +2062,6 @@ static void C27FocusFollowStop(void) {
         }
     }
     [c27FocusFollowViews removeAllObjects];
-    c27FocusFollowSettled = 0;
     C27GlassQueueCoalescedRefresh();
 }
 
@@ -2067,14 +2070,18 @@ static void C27FocusFollowStop(void) {
 @end
 @implementation C27FocusFollowTarget
 - (void)tick:(CADisplayLink *)link {
-    BOOL busy = NO;
-    for (UIView *focus in c27FocusFollowViews.allObjects)
-        if (C27FocusFollowSyncOne(focus)) busy = YES;
-    if (busy) c27FocusFollowSettled = 0;
-    else c27FocusFollowSettled++;
-    CFTimeInterval now = CACurrentMediaTime();
-    if ((now - c27FocusFollowStarted > 0.5 && c27FocusFollowSettled >= 5) ||
-        now > c27FocusFollowDeadline) {
+    // r19: resident while any Focus row is in a window (CC presented), so
+    // the follow is already running before open/close starts -- r18 only
+    // started on layout, a few frames into the animation, and stopped
+    // after 2.5s/5 settled frames, so slow or repeated transitions could
+    // still separate. Settled frames only compare geometry (no writes).
+    BOOL alive = NO;
+    for (UIView *focus in c27FocusFollowViews.allObjects) {
+        if (!focus.window) continue;
+        alive = YES;
+        C27FocusFollowSyncOne(focus);
+    }
+    if (!alive) {
         [link invalidate];
         if (c27FocusFollowLink == link) c27FocusFollowLink = nil;
         C27FocusFollowStop();
@@ -2094,10 +2101,10 @@ static void C27FocusFollowStart(UIView *focus) {
     if (!c27FocusFollowViews)
         c27FocusFollowViews = [NSHashTable weakObjectsHashTable];
     [c27FocusFollowViews addObject:focus];
-    c27FocusFollowDeadline = CACurrentMediaTime() + 2.5;
+    // r19: sync this very frame instead of waiting for the next
+    // display-link tick, killing the first-frame lag on attach.
+    C27FocusFollowSyncOne(focus);
     if (c27FocusFollowLink) return;
-    c27FocusFollowStarted = CACurrentMediaTime();
-    c27FocusFollowSettled = 0;
     static C27FocusFollowTarget *target;
     if (!target) target = [C27FocusFollowTarget new];
     c27FocusFollowLink = [CADisplayLink displayLinkWithTarget:target
