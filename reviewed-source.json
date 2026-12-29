@@ -77,7 +77,7 @@
     "tools/patch_macho_c27.py": "b5bf6f6ac04c8ada4d39b2139782674fb1667d038f162fd91b64ed342ba322bf",
     "tools/prepare_core.py": "9a0da5c31aca46fa6b521819e817659e20afc410b0dfbb34b49865cf60f768bc",
     "tools/render_27_glyphs.m": "76d93445da8b89f8ed9f718cb20f22407783ca63185215351a4d1a2b743924be",
-    "tools/retained_modules.py": "fea2bfadbca7557e9d0b7e55474c59f95e3a12ee7a922b6f18e2cb07456065e4",
+    "tools/retained_modules.py": "718edfebf29b6b182773207dd8678dcd7254032b183fe13ffd75a4aa576803a7",
     "tools/sileo_icon.py": "808630fd4f72fa2334659fba90552663805dc024b8a9ef962a2d04f78a734612",
     "tools/slice_27_glyphs.py": "3b7245e41f6f83b7e35826458b9742dd5209cd4da3a4fd2632881a9b38a1a226",
     "tools/test_27_assets.py": "ede4c0e58fbca32103e6052e1e7bf27a7ef15ccde5684d834c62237ee79ef066",
@@ -104,6 +104,6 @@
     "tools/test_slider_ownership.py": "eb3df9c7c4b29191fe3787ae4904387210f66d4de43e537460583f57b5396f35",
     "tools/test_slider_transition.py": "8a4da2457439dd8e0682552fd75f2b1712dace4316d37d20403e1c4bfc22f338",
     "tools/test_transition_raster.py": "f09c23352c6657674a95cecb59ccedfff315e821b68f402cf91568f91d56d29c",
-    "tools/verify_delivery.py": "55034b0f1491e24cbe353c440f9e5bc9eb675d7697fa8f625f9b59180c00cf61"
+    "tools/verify_delivery.py": "7c7383a61347c3489ceaf3e693988a8da9c43cd941424022e3e6676e30ee4a12"
   }
 }
