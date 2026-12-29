@@ -469,8 +469,13 @@ static void C27SliderTrack(UIView *slider, UIView *scope, NSMutableSet<UIView *>
         return;
     }
     UIView *anchor=nil;
+    // r12: stepped glass aligns to the slider body itself. The offset
+    // material anchor left a double outline in the compact state, so never
+    // retain/discover a material anchor for stepped sliders; the inside
+    // fallback below anchors the plate to slider.bounds in both states.
+    BOOL steppedSlider=C27GlassIs(slider,"CCUISteppedSliderView");
     // Retain the previously identified track across transient layout/elastic frames.
-    if (old && !old.inside && C27SliderWithin(old.anchor,slider) &&
+    if (!steppedSlider && old && !old.inside && C27SliderWithin(old.anchor,slider) &&
         !backgroundChanged && !C27SliderRelated(old.anchor,fill) && !C27SliderRelated(old.anchor,glyph) &&
         C27GlassDedicatedMaterial(old.anchor)) anchor=old.anchor;
     // Legacy restyle inserts the named material below the slider's content;
@@ -481,7 +486,7 @@ static void C27SliderTrack(UIView *slider, UIView *scope, NSMutableSet<UIView *>
     NSMutableArray<UIView *> *todo=[NSMutableArray arrayWithObject:discoveryRoot];
     NSUInteger budget=96;
     BOOL ambiguous=NO;
-    if (!anchor) while (todo.count && budget && !ambiguous) {
+    if (!anchor && !steppedSlider) while (todo.count && budget && !ambiguous) {
         UIView *p=todo.lastObject; [todo removeLastObject];
         for (UIView *v in p.subviews) {
             if (!budget) break;
@@ -499,7 +504,7 @@ static void C27SliderTrack(UIView *slider, UIView *scope, NSMutableSet<UIView *>
         }
     }
     if (ambiguous || !budget) anchor=nil;
-    if (!anchor && explicitBG && C27GlassDedicatedMaterial(bg) && !bg.interactions.count) anchor=bg;
+    if (!anchor && !steppedSlider && explicitBG && C27GlassDedicatedMaterial(bg) && !bg.interactions.count) anchor=bg;
     BOOL inside=NO;
     if (!anchor && !ambiguous && budget) {
         // No geometry-only fallback. Accept a confirmed background getter's
@@ -510,7 +515,7 @@ static void C27SliderTrack(UIView *slider, UIView *scope, NSMutableSet<UIView *>
         // slider itself, below the segments; the color lease still only
         // clears a dark base, so a clear native background stays untouched.
         BOOL stepped=C27GlassIs(slider,"CCUISteppedSliderView");
-        UIView *base=(explicitBG && bg.class==UIView.class) ? bg : ((fill || stepped) ? slider : nil);
+        UIView *base=stepped ? slider : ((explicitBG && bg.class==UIView.class) ? bg : (fill ? slider : nil));
         C27SliderColorLease *lease=selection.colorLease;
         if (base && ((stepped && base==slider) || C27SliderDarkBase(base) ||
             (lease.anchor==base && lease.saved &&
@@ -550,6 +555,7 @@ static void C27SliderTrack(UIView *slider, UIView *scope, NSMutableSet<UIView *>
         C27GlassIvar(slider,"_materialView")
     };
     for (NSUInteger i=0;i<3;i++) {
+        if (steppedSlider) break; // r12: keep native stepped material untouched
         UIView *extra=extraCandidates[i];
         if (!extra || extra==anchor || !C27SliderOnTrack(extra,slider,fill,glyph)) continue;
         if (C27SliderRelated(extra,anchor)) continue;
