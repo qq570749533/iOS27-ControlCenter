@@ -320,7 +320,7 @@ def main():
     assert 'C27FillMaskLayerChanged(self);' in clk
     assert 'C27FillMaskLayerRemoved(self,key,NO);' in clk
     # r9 stepped own rim is the sole CAShapeLayer/bezier use in pill inc
-    assert inc.count('CAShapeLayer')==2 and 'C27SteppedDirectInsetAndRim' in inc
+    assert inc.count('CAShapeLayer')==0 and 'C27SteppedDirectInsetAndRim' not in inc
 
     if platform.system() != 'Darwin':
         print('FILL_MASK_CLOCK_SOURCE_OK (non-Darwin host; macOS CA test runs in CI)')
