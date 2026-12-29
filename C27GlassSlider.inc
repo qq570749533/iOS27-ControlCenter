@@ -670,12 +670,7 @@ static void C27SteppedLateReassert(UIView *slider) {
     dispatch_async(dispatch_get_main_queue(),^{
         UIView *s=weakSlider;
         if (!s || !s.window) return;
-        CGFloat r=MIN(s.bounds.size.width,s.bounds.size.height)*0.5;
-        if (r>0) {
-            s.clipsToBounds=YES;
-            s.layer.cornerCurve=kCACornerCurveCircular;
-            if (fabs(s.layer.cornerRadius-r)>0.01) s.layer.cornerRadius=r;
-        }
+        // r10: idempotent only; no cornerRadius/clips fight with native.
         C27PillUpdateSteppedSliderMasks(s,NO);
     });
 }
