@@ -321,7 +321,16 @@ assert 'const CGFloat bodyInset = 4.0;' in pill
 assert 'applyCapsuleMask(fillView, YES);' in pill
 host=(root/'C27GlassHost.m').read_text()
 assert 'CGRect outer=local;' in host
-assert 'VERSION = "2.0.25"' in (root/'tools/package.py').read_text()
-assert 'iOS27-ControlCenter-2.0.25-dual' in (root/'.github/workflows/build.yml').read_text()
+assert 'VERSION = "2.0.26"' in (root/'tools/package.py').read_text()
+assert 'iOS27-ControlCenter-2.0.26-dual' in (root/'.github/workflows/build.yml').read_text()
 assert 'runs-on: macos-15-intel' in (root/'.github/workflows/build.yml').read_text()
 print('R8_STEPPED_BODY_REF_INSET_FILL_MASK_OK')
+
+# r9: mask route ineffective on device; direct frame inset from bounds,
+# own rim stroke, hide offset outer plate, diag log to file.
+assert 'C27SteppedDirectInsetAndRim' in pill
+assert 'b.size.width - inset * 2.0' in pill
+assert 'c27SteppedRimLayerKey' in pill
+assert 'sel.binding.glass.hidden = YES' in pill
+assert 'c27-stepped-diag.log' in pill
+print('R9_STEPPED_DIRECT_INSET_RIM_OK')
