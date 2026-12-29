@@ -473,9 +473,12 @@ static void C27SliderTrack(UIView *slider, UIView *scope, NSMutableSet<UIView *>
     // material anchor left a double outline in the compact state, so never
     // retain/discover a material anchor for stepped sliders; the inside
     // fallback below anchors the plate to slider.bounds in both states.
-    BOOL steppedSlider=C27GlassIs(slider,"CCUISteppedSliderView");
+    // r14: stepped sliders use the same binding path as volume/brightness
+    // continuous sliders -- same material discovery, anchor, geometry,
+    // clock and duplicate suppression. No stepped-only special cases.
+    
     // Retain the previously identified track across transient layout/elastic frames.
-    if (!steppedSlider && old && !old.inside && C27SliderWithin(old.anchor,slider) &&
+    if (old && !old.inside && C27SliderWithin(old.anchor,slider) &&
         !backgroundChanged && !C27SliderRelated(old.anchor,fill) && !C27SliderRelated(old.anchor,glyph) &&
         C27GlassDedicatedMaterial(old.anchor)) anchor=old.anchor;
     // Legacy restyle inserts the named material below the slider's content;
@@ -486,7 +489,7 @@ static void C27SliderTrack(UIView *slider, UIView *scope, NSMutableSet<UIView *>
     NSMutableArray<UIView *> *todo=[NSMutableArray arrayWithObject:discoveryRoot];
     NSUInteger budget=96;
     BOOL ambiguous=NO;
-    if (!anchor && !steppedSlider) while (todo.count && budget && !ambiguous) {
+    if (!anchor) while (todo.count && budget && !ambiguous) {
         UIView *p=todo.lastObject; [todo removeLastObject];
         for (UIView *v in p.subviews) {
             if (!budget) break;
@@ -504,7 +507,7 @@ static void C27SliderTrack(UIView *slider, UIView *scope, NSMutableSet<UIView *>
         }
     }
     if (ambiguous || !budget) anchor=nil;
-    if (!anchor && !steppedSlider && explicitBG && C27GlassDedicatedMaterial(bg) && !bg.interactions.count) anchor=bg;
+    if (!anchor && explicitBG && C27GlassDedicatedMaterial(bg) && !bg.interactions.count) anchor=bg;
     BOOL inside=NO;
     if (!anchor && !ambiguous && budget) {
         // No geometry-only fallback. Accept a confirmed background getter's
@@ -514,10 +517,9 @@ static void C27SliderTrack(UIView *slider, UIView *scope, NSMutableSet<UIView *>
         // inset ring reserved for the glass rim. Anchor the plate inside the
         // slider itself, below the segments; the color lease still only
         // clears a dark base, so a clear native background stays untouched.
-        BOOL stepped=C27GlassIs(slider,"CCUISteppedSliderView");
-        UIView *base=stepped ? slider : ((explicitBG && bg.class==UIView.class) ? bg : (fill ? slider : nil));
+        UIView *base=(explicitBG && bg.class==UIView.class) ? bg : (fill ? slider : nil);
         C27SliderColorLease *lease=selection.colorLease;
-        if (base && ((stepped && base==slider) || C27SliderDarkBase(base) ||
+        if (base && (C27SliderDarkBase(base) ||
             (lease.anchor==base && lease.saved &&
             [base.backgroundColor isEqual:lease.clear]))) { anchor=base; inside=YES; }
     }
@@ -526,7 +528,7 @@ static void C27SliderTrack(UIView *slider, UIView *scope, NSMutableSet<UIView *>
     // The stepped track material carries its own capsule layer.mask; without
     // replacing it the glass plate stays hidden behind the flat segments and
     // only the material's offset crescent shows at the top/bottom edges.
-    if (!inside && C27GlassIs(slider,"CCUISteppedSliderView"))
+    if (!inside)
         C27GlassAllowReplaceNativeMask(anchor);
     C27GlassBind(anchor,scope,!inside,inside,anchor.layer.cornerRadius,seen);
     C27GlassBinding *binding=objc_getAssociatedObject(anchor,&bindingKey);
@@ -539,10 +541,7 @@ static void C27SliderTrack(UIView *slider, UIView *scope, NSMutableSet<UIView *>
     // Stepped segments are opaque and cover the plate's inner rim glow;
     // ride in front masked to the rim ring. A binding reused by a
     // continuous slider must drop the ring mask again.
-    if (C27GlassIs(slider,"CCUISteppedSliderView")) {
-        binding.rimFront=YES;
-        C27GlassSyncRimFront(binding);
-    } else if (binding.rimFront) {
+    if (binding.rimFront) {
         C27GlassClearRimFront(binding);
     }
     // On iOS 16 legacy sliders (e.g. MRUContinuousSliderView), a second native
@@ -555,7 +554,6 @@ static void C27SliderTrack(UIView *slider, UIView *scope, NSMutableSet<UIView *>
         C27GlassIvar(slider,"_materialView")
     };
     for (NSUInteger i=0;i<3;i++) {
-        if (steppedSlider) break; // r12: keep native stepped material untouched
         UIView *extra=extraCandidates[i];
         if (!extra || extra==anchor || !C27SliderOnTrack(extra,slider,fill,glyph)) continue;
         if (C27SliderRelated(extra,anchor)) continue;
