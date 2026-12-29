@@ -84,7 +84,7 @@
     "tools/test_edit_accessories.py": "2efd5d9a16296a8ef7351d647b99e62698656b57302944e0ff0a9ecbb26cc378",
     "tools/test_edit_handle_position.py": "90d778a011224e4b497edf8226832d4ea4337b78a024452d06007520e0f8e734",
     "tools/test_enable_lifecycle.py": "b8fba996f14cff20283e9f2e44faa683e1509d19cb88c3e2dc08057bef7e93f4",
-    "tools/test_fill_mask_clock.py": "73b9fcabae3852cb04d221b94f188332fb9296f7248eb68bab85ea0a3686c8cf",
+    "tools/test_fill_mask_clock.py": "0a593783d93bfa4226a384cc822da8b6798c8ce75846c06c8e3858b857b648d8",
     "tools/test_glass.py": "f6d215fd6a3a7b1c28b62af89f6b0d8c34f95b63faca638280d9d25ef5b1e96a",
     "tools/test_glass_options.py": "11874cfc3b08653b9bbb6af3b39c8b3b0cddbbeac57aa68018d714cc789ddfaf",
     "tools/test_glass_performance.py": "f24b2a92cde42cf3e7d9bad143ff1dfdc9ec091564868afb1528a4fc4211141f",
