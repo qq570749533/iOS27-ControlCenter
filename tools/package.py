@@ -23,20 +23,31 @@ from patch_macho_c27 import (
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE_VERSION = "1.0"
-VERSION = "2.4.0"
+VERSION = "2.4.1"
 CONTROL_VERSION_FIELD = re.compile(br"(?m)^Version:([^\r\n]*)")
 PACKAGE_ID = "com.ning.ios27controlcenter"
 PACKAGE_NAME = "iOS27控制中心"
 PACKAGE_DESCRIPTION = (
     "将iOS18旧风格的完整控制中心带到iOS16和17。"
 )
+# postinst runs as root while PREF_DIR is mobile-writable, so a pre-planted
+# symlink at PREF_FILE must never be followed (cat >/chown/chmod would hit the
+# link target). Bail out if anything already exists there (file or symlink),
+# write to a noclobber temp file in the same directory, then hard-link it
+# into place: ln fails atomically if PREF_FILE appeared in the meantime.
 POSTINST_SCRIPT = (
     b"#!/bin/sh\n"
     b"PREF_DIR=\"/var/mobile/Library/Preferences\"\n"
     b"PREF_FILE=\"$PREF_DIR/com.ning.ios27.controlcenter27.plist\"\n"
-    b"if [ ! -f \"$PREF_FILE\" ]; then\n"
-    b"    mkdir -p \"$PREF_DIR\" 2>/dev/null || true\n"
-    b"    cat > \"$PREF_FILE\" << 'EOF'\n"
+    b"if [ -e \"$PREF_FILE\" ] || [ -L \"$PREF_FILE\" ]; then\n"
+    b"    exit 0\n"
+    b"fi\n"
+    b"mkdir -p \"$PREF_DIR\" 2>/dev/null || true\n"
+    b"if [ -L \"$PREF_DIR\" ]; then\n"
+    b"    exit 0\n"
+    b"fi\n"
+    b"TMP_FILE=\"$PREF_DIR/.com.ning.ios27.controlcenter27.plist.tmp.$$\"\n"
+    b"if ! ( set -C; cat > \"$TMP_FILE\" ) << 'EOF'\n"
     b"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
     b"<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
     b"<plist version=\"1.0\">\n"
@@ -46,10 +57,16 @@ POSTINST_SCRIPT = (
     b"</dict>\n"
     b"</plist>\n"
     b"EOF\n"
-    b"    chown mobile:mobile \"$PREF_FILE\" 2>/dev/null || true\n"
-    b"    chmod 600 \"$PREF_FILE\" 2>/dev/null || true\n"
+    b"then\n"
+    b"    rm -f \"$TMP_FILE\" 2>/dev/null || true\n"
+    b"    exit 0\n"
+    b"fi\n"
+    b"chown mobile:mobile \"$TMP_FILE\" 2>/dev/null || true\n"
+    b"chmod 600 \"$TMP_FILE\" 2>/dev/null || true\n"
+    b"if ln \"$TMP_FILE\" \"$PREF_FILE\" 2>/dev/null; then\n"
     b"    killall cfprefsd 2>/dev/null || true\n"
     b"fi\n"
+    b"rm -f \"$TMP_FILE\" 2>/dev/null || true\n"
     b"exit 0\n"
 )
 CONFLICT_PACKAGE_IDS = ("com.dao.ccless", "com.evgeniy558.controlcenter18", "com.ning.controlcenter18")

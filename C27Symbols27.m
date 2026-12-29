@@ -9,6 +9,7 @@
 #import <stdatomic.h>
 #import <stdint.h>
 #import <string.h>
+#import <pthread.h>
 #if defined(__has_feature)
 #if __has_feature(ptrauth_calls)
 #import <ptrauth.h>
@@ -18,6 +19,9 @@
 extern void MSHookMessageEx(Class, SEL, IMP, IMP *);
 
 static BOOL gSymbols27Installed = NO;
+static _Atomic int gSym27Loaded = 0;
+static pthread_mutex_t gSym27LoadLock = PTHREAD_MUTEX_INITIALIZER;
+static int gSym27InstallAttempts = 0;
 static BOOL gBtnGlyphGuardInstalled = NO;
 static _Thread_local BOOL gInSymbols27 = NO;
 static NSString *gSym27Dir = nil;
@@ -275,24 +279,28 @@ static NSString *C27Symbols27ResolveDir(void) {
     return nil;
 }
 
+// Retryable load: only a successful parse (non-empty entries) latches
+// gSym27Loaded. A missing/corrupt atlas at first call no longer disables
+// Symbols27 for the whole SpringBoard session; the next EnsureLoaded /
+// Install retry re-reads it. Fast path is one atomic load.
 static void C27Symbols27EnsureLoaded(void) {
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        gSym27RawCache = [[NSCache alloc] init];
-        gSym27RawCache.countLimit = 128;
-        gSym27ScaledCache = [[NSCache alloc] init];
-        gSym27ScaledCache.countLimit = 192;
-        gSym27ScaledCache.totalCostLimit = 6 * 1024 * 1024;
-        gSym27CfgCache = [[NSCache alloc] init];
-        gSym27CfgCache.countLimit = 64;
+    if (atomic_load_explicit(&gSym27Loaded, memory_order_acquire)) return;
+    pthread_mutex_lock(&gSym27LoadLock);
+    if (!atomic_load_explicit(&gSym27Loaded, memory_order_relaxed)) {
+        if (!gSym27RawCache) {
+            gSym27RawCache = [[NSCache alloc] init];
+            gSym27RawCache.countLimit = 128;
+            gSym27ScaledCache = [[NSCache alloc] init];
+            gSym27ScaledCache.countLimit = 192;
+            gSym27ScaledCache.totalCostLimit = 6 * 1024 * 1024;
+            gSym27CfgCache = [[NSCache alloc] init];
+            gSym27CfgCache.countLimit = 64;
+        }
         NSString *dir = C27Symbols27ResolveDir();
-        if (!dir.length) return;
-        NSData *data = [NSData dataWithContentsOfFile:[dir stringByAppendingPathComponent:@"index.json"]];
-        if (!data.length) return;
-        NSDictionary *obj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-        if (![obj isKindOfClass:NSDictionary.class]) return;
-        NSDictionary *syms = obj[@"symbols"];
-        NSDictionary *aliases = obj[@"aliases"];
+        NSData *data = dir.length ? [NSData dataWithContentsOfFile:[dir stringByAppendingPathComponent:@"index.json"]] : nil;
+        NSDictionary *obj = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+        NSDictionary *syms = [obj isKindOfClass:NSDictionary.class] ? obj[@"symbols"] : nil;
+        NSDictionary *aliases = [obj isKindOfClass:NSDictionary.class] ? obj[@"aliases"] : nil;
         if ([syms isKindOfClass:NSDictionary.class] && syms.count > 0) {
             gSym27Dir = [dir copy];
             gSym27Entries = [syms copy];
@@ -306,8 +314,10 @@ static void C27Symbols27EnsureLoaded(void) {
                 NSNumber *bitsObj = obj[@"bits"];
                 gSym27PackBits = ([bitsObj isKindOfClass:NSNumber.class] && bitsObj.unsignedIntegerValue == 4) ? 4 : 8;
             }
+            atomic_store_explicit(&gSym27Loaded, 1, memory_order_release);
         }
-    });
+    }
+    pthread_mutex_unlock(&gSym27LoadLock);
 }
 
 static NSString *C27Symbols27Canonical(NSString *name) {
@@ -982,9 +992,19 @@ UIImage *C27Symbol27Image(NSString *name, CGFloat pointSize, BOOL bold) {
 
 void C27Symbols27Install(void) {
     if (gSymbols27Installed) return;
-    gSymbols27Installed = YES;
     C27Symbols27EnsureLoaded();
-    if (!gSym27Entries.count) return;
+    // Do not latch installed before the atlas and UIImage metaclass are
+    // known good: a transient failure retries (bounded) instead of
+    // disabling Symbols27 until the next respring. Side effects below
+    // (dyld callback, observer, hooks) run only on the successful pass.
+    if (!gSym27Entries.count || !object_getClass((id)UIImage.class)) {
+        if (gSym27InstallAttempts++ < 40) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC),
+                           dispatch_get_main_queue(), ^{ C27Symbols27Install(); });
+        }
+        return;
+    }
+    gSymbols27Installed = YES;
     _dyld_register_func_for_add_image(C27Symbols27OnImageAdd);
     C27Symbols27RefreshCC27Ranges();
     [NSNotificationCenter.defaultCenter addObserverForName:UIAccessibilityBoldTextStatusDidChangeNotification

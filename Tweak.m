@@ -9,6 +9,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <mach-o/dyld.h>
 #import <string.h>
+#import <math.h>
 
 extern void MSHookMessageEx(Class,SEL,IMP,IMP *);
 static char kC27State, kC27ButtonMirror;
@@ -60,6 +61,7 @@ static void (*oShellLayout)(id,SEL), (*oShellPresent)(id,SEL), (*oShellDismiss)(
 @property(nonatomic,weak) UIView *owner;
 @property(nonatomic,weak) UIView *registeredModule;
 @property(nonatomic) BOOL applied;
+@property(nonatomic) NSUInteger applySignature;
 - (void)tap:(UIControl *)sender;
 - (BOOL)canHold:(UIView *)button;
 - (void)openForButton:(UIView *)button;
@@ -158,7 +160,7 @@ static BOOL Eligible(UIView *view) { return C27Managed(view) && EligibleManaged(
 static void Restore(UIView *view, BOOL removeHosts) {
     UIView *cluster=C27FiveGet(view,@"_cluster"); if ([cluster isKindOfClass:UIView.class]) cluster.hidden=NO;
     C27FiveState *state=State(view,NO); if (!state) return;
-    state.applied=NO; state.compactBar.hidden=YES;
+    state.applied=NO; state.applySignature=0; state.compactBar.hidden=YES;
     for (UIControl *button in state.buttons.allValues) C27PressUpdate(button,NO);
     for (C27FiveModuleHost *host in state.hosts.allValues) host.hidden=YES;
     if (removeHosts) { for (C27FiveModuleHost *host in state.hosts.allValues) [host close]; [state.hosts removeAllObjects]; }
@@ -188,19 +190,58 @@ static void Apply(UIView *view) {
     objc_setAssociatedObject(view,&kC27Applying,@YES,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     @try { ApplyVisible(view); } @finally { objc_setAssociatedObject(view,&kC27Applying,nil,OBJC_ASSOCIATION_ASSIGN); }
 }
+// Cheap state signature for ApplyVisible: layout/alpha/grid/expand/window
+// hooks all funnel here and used to re-run the full sync (allocations,
+// per-slot SyncButton/PressAttach, host refresh) on every layout pass.
+// When every input that can change the result is unchanged, skip the
+// re-run. The signature covers config (mode/slots), presentation
+// generation, editing/expanded state, compact geometry, cluster alpha and
+// each native button's identity/selected/enabled/glyph/highlight/
+// accessibility state. Host modules keep their own refresh hooks, and any
+// Restore/expand transition clears the signature so re-entry full-runs.
+static NSUInteger C27ApplySignature(UIView *view, NSArray *buttons, UIView *cluster) {
+    NSUInteger sig=1469598103934665603ULL;
+    #define C27_MIX(v) do { sig^=(NSUInteger)(v); sig*=1099511628211ULL; } while (0)
+    C27_MIX(gMode); for (NSString *slot in gSlots) C27_MIX(slot.hash);
+    C27_MIX(gC27PresentationGeneration);
+    C27_MIX(gC27Presenting); C27_MIX(gC27Presented); C27_MIX(C27FiveIsPreparing());
+    C27_MIX(C27Editing());
+    C27_MIX(C27FiveBool(view,NSSelectorFromString(@"isExpanded")));
+    C27_MIX(C27FiveBool(view,NSSelectorFromString(@"isImplicitlyExpanded")));
+    CGSize compact=C27CompactSize(view);
+    C27_MIX((NSUInteger)llround(compact.width*1000.0));
+    C27_MIX((NSUInteger)llround(compact.height*1000.0));
+    C27_MIX((NSUInteger)llround(view.bounds.size.width*1000.0));
+    C27_MIX((NSUInteger)llround(view.bounds.size.height*1000.0));
+    C27_MIX((NSUInteger)llround(cluster.alpha*1000.0));
+    C27_MIX(cluster.hidden); C27_MIX(view.window!=nil);
+    for (UIControl *button in buttons) {
+        C27_MIX((uintptr_t)button); C27_MIX(button.selected); C27_MIX(button.enabled);
+        C27_MIX((uintptr_t)C27FiveObject(button,NSSelectorFromString(@"glyphImage")));
+        C27_MIX((uintptr_t)C27FiveObject(button,NSSelectorFromString(@"highlightColor")));
+        C27_MIX(button.accessibilityLabel.hash); C27_MIX(button.accessibilityValue.hash);
+    }
+    #undef C27_MIX
+    return sig ?: 1;
+}
 static void ApplyVisible(UIView *view) {
     if (!gConfigLoaded) LoadConfig();
     C27FiveState *existing=State(view,NO);
     NSArray *buttons=nil; UIView *cluster=nil;
     BOOL managed=gMode && C27ManagedParts(view,&buttons,&cluster);
     if (!managed) { Restore(view,gMode==0); return; }
+    NSUInteger signature=0;
+    if (existing.applied && existing.compactBar && !existing.compactBar.hidden && cluster.hidden) {
+        signature=C27ApplySignature(view,buttons,cluster);
+        if (signature==existing.applySignature) return;
+    }
     // Original compact buttons are never repositioned or restored into a live
     // animation. They continue to own the native expanded-card lifecycle.
     if (!EligibleManaged(view)) {
         BOOL expanded=C27FiveBool(view,NSSelectorFromString(@"isExpanded")) || C27FiveBool(view,NSSelectorFromString(@"isImplicitlyExpanded"));
         if (!expanded) { Restore(view,NO); return; }
         cluster.hidden=existing.compactBar!=nil;
-        existing.applied=NO;
+        existing.applied=NO; existing.applySignature=0;
         for (UIControl *button in existing.buttons.allValues) C27PressUpdate(button,NO);
         existing.compactBar.alpha=cluster.alpha; existing.compactBar.userInteractionEnabled=NO; return;
     }
@@ -275,6 +316,10 @@ static void ApplyVisible(UIView *view) {
     }
     state.auxiliary.hidden=gMode!=4 || CGRectIsNull(auxiliary);
     if (!state.auxiliary.hidden) { state.auxiliary.frame=CGRectInset(auxiliary,-2,-2); [state.compactBar bringSubviewToFront:state.auxiliary]; }
+    // Record the signature of the state just applied. Recompute when the
+    // early-exit probe did not run (first apply / after Restore), using
+    // post-apply cluster.hidden so the next probe compares like with like.
+    state.applySignature=signature ?: C27ApplySignature(view,buttons,cluster);
 }
 static void (*oButtonImage)(id,SEL,id), (*oButtonColor)(id,SEL,id);
 static void (*oButtonSelected)(id,SEL,BOOL), (*oButtonEnabled)(id,SEL,BOOL);
