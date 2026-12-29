@@ -318,8 +318,8 @@ assert 'const CGFloat bodyInset = 0.0;' in pill
 assert 'applyCapsuleMask(fillView, YES);' in pill
 host=(root/'C27GlassHost.m').read_text()
 assert 'CGRect outer=local;' in host
-assert 'VERSION = "2.0.32"' in (root/'tools/package.py').read_text()
-assert 'iOS27-ControlCenter-2.0.32-dual' in (root/'.github/workflows/build.yml').read_text()
+assert 'VERSION = "2.0.33"' in (root/'tools/package.py').read_text()
+assert 'iOS27-ControlCenter-2.0.33-dual' in (root/'.github/workflows/build.yml').read_text()
 assert 'runs-on: macos-15-intel' in (root/'.github/workflows/build.yml').read_text()
 print('R8_STEPPED_BODY_REF_INSET_FILL_MASK_OK')
 
@@ -339,3 +339,11 @@ print('R13_STEPPED_SINGLE_PLATE_OK')
 assert 'C27GlassSteppedOwnsSurface' in host
 assert 'C27GlassIvar(a,"_platter")!=surface' in host
 print('R15_DEDUPE_MODULE_IDENTITY_OK')
+
+# r16: dedupe hard gates -- owning module identifier must be a stepped
+# module and slider/surface must overlap in window coords, so a neighbour
+# button module (flashlight) can never be blanked by the stepped dedupe.
+assert 'C27GlassSteppedModuleAllowed' in host
+assert 'C27GlassSteppedOverlapsSurface' in host
+assert 'text.size' in host
+print('R16_DEDUPE_IDENTIFIER_OVERLAP_GATES_OK')
