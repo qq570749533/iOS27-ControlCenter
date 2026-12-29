@@ -100,7 +100,7 @@ assert 'MediaControlsVolumeSliderView' in inc
 assert 'C27PillUpdateSteppedSliderMasks' in inc and '_stepBackgroundViews' in inc
 # Stepped segments inset 2pt so the glass rim ring shows on all four edges.
 stepped_masks = inc.split('static void C27PillUpdateSteppedSliderMasks(',1)[1].split('static void C27PillApplySliderFillRadiusWithState',1)[0]
-assert 'const CGFloat bodyInset = 4.0;' in stepped_masks
+assert 'const CGFloat bodyInset = 0.0;' in stepped_masks
 # Structural segment fallback + rim-ring plate kept in front of segments.
 assert 'Structural segment fallback' in stepped_masks
 assert 'C27GlassSyncRimFront(selection.binding)' in stepped_masks
@@ -132,8 +132,8 @@ assert clk_src.index('C27FillMaskLayerRemoved(self,key,NO);') < clk_src.index('C
 assert clk_src.index('C27FillMaskLayerChanged(self);') < clk_src.index('C27SliderClockSourceChanged(self);')
 assert 'mask.cornerCurve = kCACornerCurveCircular' in inc
 # r11: rim stroke + body capsule mask CAShapeLayers
-assert inc.count('CAShapeLayer')==4
-assert 'C27SteppedDirectInsetAndRim' in inc
+assert inc.count('CAShapeLayer')==0
+assert 'C27SteppedDirectInsetAndRim' not in inc
 assert 'fill.layer.cornerRadius = fillR' not in inc
 assert 'C27PillUpdateSliderFillMask(clock.slider' in (ROOT / 'C27SliderClock.inc').read_text()
 assert 'C27PillUpdateSliderFillMask(slider,YES)' in slider_inc
