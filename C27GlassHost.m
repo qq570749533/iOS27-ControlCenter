@@ -1019,7 +1019,33 @@ static BOOL C27GlassSteppedOwnsSurface(UIView *slider, UIView *surface) {
     }
     return NO;
 }
+// r16: identity+geometry still blanked the flashlight circle on device, so
+// the assumed hierarchy is wrong somewhere. Two hard gates that cannot
+// pass for a neighbour button module: (1) the owning module identifier
+// must be a stepped-slider module (Text Size / Timer) when an identifier
+// is present; (2) slider and surface must overlap in window coordinates
+// (a neighbouring circle beside the capsule never overlaps it).
+static BOOL C27GlassSteppedModuleAllowed(UIView *surface) {
+    for (UIView *a=surface; a; a=a.superview) {
+        id ident=C27FiveObject(a,sel_registerName("identifier"));
+        if (![ident isKindOfClass:NSString.class] || ![ident length]) continue;
+        NSString *s=[ident lowercaseString];
+        return [s containsString:@"text.size"] || [s containsString:@"textsize"] ||
+               [s containsString:@"timer"];
+    }
+    return YES; // no identifier anywhere: fall back to identity+geometry
+}
+static BOOL C27GlassSteppedOverlapsSurface(UIView *slider, UIView *surface) {
+    if (!slider.window || slider.window!=surface.window) return NO;
+    CGRect a=[slider convertRect:slider.bounds toView:nil];
+    CGRect b=[surface convertRect:surface.bounds toView:nil];
+    if (!C27GlassFiniteRect(a) || !C27GlassFiniteRect(b)) return NO;
+    CGRect hit=CGRectIntersection(a,b);
+    if (CGRectIsNull(hit)) return NO;
+    return hit.size.width*hit.size.height >= b.size.width*b.size.height*0.80;
+}
 static UIView *C27GlassSteppedCoveringSlider(UIView *host, UIView *surface) {
+    if (!C27GlassSteppedModuleAllowed(surface)) return nil;
     if (!host || !surface) return nil;
     NSMutableArray<UIView *> *todo=[NSMutableArray arrayWithObject:host];
     NSUInteger budget=128;
@@ -1034,6 +1060,7 @@ static UIView *C27GlassSteppedCoveringSlider(UIView *host, UIView *surface) {
             // surface in the same walk (flashlight circle lost its plate).
             // The slider must lie inside this surface and match its size.
             if (C27GlassSteppedOwnsSurface(node,surface) &&
+                C27GlassSteppedOverlapsSurface(node,surface) &&
                 C27GlassFiniteRect(r) && C27GlassFiniteRect(b) &&
                 r.size.width>=b.size.width*0.80 && r.size.width<=b.size.width*1.15 &&
                 r.size.height>=b.size.height*0.80 && r.size.height<=b.size.height*1.15 &&
