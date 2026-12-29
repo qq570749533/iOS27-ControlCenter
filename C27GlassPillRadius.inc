@@ -761,107 +761,6 @@ static BOOL C27PillSliderIsAnimating(UIView *slider, UIView *refView, UIView *fi
 }
 
 static char c27PillStepMaskKey;
-static char c27SteppedRimLayerKey;
-static char c27SteppedDiagTimeKey;
-static char c27SteppedBodyMaskKey;
-
-// r9: mask route proved ineffective on device (r8 screenshot unchanged,
-// r7 green border proved layout hook runs). Direct route: inset full-width
-// direct subview frames by 4pt each side computed from slider bounds (so
-// repeated passes cannot compound), add our own rim stroke on top, hide
-// the offset outer glass plate that formed the double contour, and log
-// subview geometry to file for evidence if still ineffective.
-static void C27SteppedDirectInsetAndRim(UIView *slider) {
-    CGRect b = slider.bounds;
-    if (!C27GlassFiniteRect(b)) return;
-    const CGFloat inset = 4.0;
-    NSMutableString *log = [NSMutableString stringWithFormat:
-        @"slider %@ bounds=%@ clips=%d radius=%.2f\n",
-        NSStringFromClass(slider.class), NSStringFromCGRect(b),
-        slider.clipsToBounds, slider.layer.cornerRadius];
-    for (UIView *sub in slider.subviews) {
-        [log appendFormat:@" sub %@ frame=%@ bounds=%@ ta=%.3f mask=%@ radius=%.2f hidden=%d\n",
-            NSStringFromClass(sub.class), NSStringFromCGRect(sub.frame),
-            NSStringFromCGRect(sub.bounds), sub.transform.a,
-            sub.layer.mask ? NSStringFromClass(sub.layer.mask.class) : @"nil",
-            sub.layer.cornerRadius, sub.hidden];
-        if ([sub isKindOfClass:C27GlassView.class]) { sub.hidden = YES; continue; }
-        // r11 (user clarified): segments stay native full width; only
-        // clip the square overflow at the four corners. Clear r10
-        // transform scale / r9 frame inset if present, restore full width.
-        if (!CGAffineTransformIsIdentity(sub.transform))
-            sub.transform = CGAffineTransformIdentity;
-        if (fabs(sub.frame.origin.x - inset) < 0.5 &&
-            fabs(sub.frame.size.width - (b.size.width - inset * 2.0)) < 0.5) {
-            CGRect target = sub.frame;
-            target.origin.x = 0;
-            target.size.width = b.size.width;
-            sub.frame = target;
-        }
-    }
-    // Capsule mask on the slider body itself, radius = outer frame
-    // (width/2), not native 25.5: clips only the four corner overflows,
-    // sides stay full width. Mask is not reset by native layout, and we
-    // only rewrite path when bounds change (dirty check, no flicker).
-    if (!slider.clipsToBounds) slider.clipsToBounds = YES;
-    CAShapeLayer *bodyMask = objc_getAssociatedObject(slider, &c27SteppedBodyMaskKey);
-    if (!bodyMask) {
-        bodyMask = [CAShapeLayer layer];
-        bodyMask.fillColor = UIColor.blackColor.CGColor;
-        bodyMask.actions = @{@"bounds": NSNull.null, @"position": NSNull.null,
-                             @"path": NSNull.null, @"frame": NSNull.null};
-        objc_setAssociatedObject(slider, &c27SteppedBodyMaskKey, bodyMask,
-                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    if (!CGRectEqualToRect(bodyMask.frame, b)) {
-        bodyMask.frame = b;
-        bodyMask.path = [UIBezierPath bezierPathWithRoundedRect:b
-            cornerRadius:MIN(b.size.width, b.size.height) * 0.5].CGPath;
-    }
-    if (slider.layer.mask != bodyMask) slider.layer.mask = bodyMask;
-    // Hide offset outer glass plate (double contour); own rim replaces it.
-    C27SliderSelection *sel = objc_getAssociatedObject(slider, &c27SliderSelectionKey);
-    if (sel.binding.rimFront && sel.binding.glass) sel.binding.glass.hidden = YES;
-    // Own rim stroke, always on top, exactly on the body contour.
-    CAShapeLayer *rim = objc_getAssociatedObject(slider, &c27SteppedRimLayerKey);
-    if (!rim) {
-        rim = [CAShapeLayer layer];
-        rim.fillColor = UIColor.clearColor.CGColor;
-        rim.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.55].CGColor;
-        rim.lineWidth = 1.5;
-        rim.actions = @{@"bounds": NSNull.null, @"position": NSNull.null,
-                        @"path": NSNull.null, @"frame": NSNull.null};
-        objc_setAssociatedObject(slider, &c27SteppedRimLayerKey, rim,
-                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    CGRect rimRect = CGRectInset(b, 1.0, 1.0);
-    if (!CGRectEqualToRect(rim.frame, b)) {
-        rim.frame = b;
-        rim.path = [UIBezierPath bezierPathWithRoundedRect:rimRect
-                                              cornerRadius:MIN(rimRect.size.width, rimRect.size.height) * 0.5].CGPath;
-    }
-    if (rim.superlayer != slider.layer)
-        [slider.layer addSublayer:rim];
-    else if (slider.layer.sublayers.lastObject != rim)
-        [slider.layer addSublayer:rim];
-    // Throttled diagnostic log (no visible marker).
-    NSNumber *last = objc_getAssociatedObject(slider, &c27SteppedDiagTimeKey);
-    NSTimeInterval now = CACurrentMediaTime();
-    if (!last || now - last.doubleValue > 2.0) {
-        objc_setAssociatedObject(slider, &c27SteppedDiagTimeKey, @(now),
-                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        NSString *path = @"/var/mobile/Library/Caches/c27-stepped-diag.log";
-        NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:path];
-        if (!fh) {
-            [log writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
-        } else {
-            [fh seekToEndOfFile];
-            [fh writeData:[log dataUsingEncoding:NSUTF8StringEncoding]];
-            [fh closeFile];
-        }
-    }
-}
-
 static inline BOOL C27PillFiniteLineRect(CGRect r) {
     return isfinite(r.origin.x) && isfinite(r.origin.y) &&
            isfinite(r.size.width) && isfinite(r.size.height) &&
@@ -897,7 +796,7 @@ static void C27PillUpdateSteppedSliderMasks(UIView *slider, BOOL usePresentation
     if (longSide < shortSide * 1.15) return;
     // 2pt (not the glass body's 2/3pt): the opaque segments otherwise cover
     // the rim glow, leaving only an offset material crescent at top/bottom.
-    const CGFloat bodyInset = 4.0;
+    const CGFloat bodyInset = 0.0; // r11 revert: corner clip only, full width
     CGRect insetRef = CGRectInset(refBounds, bodyInset, bodyInset);
     if (!C27GlassFiniteRect(insetRef)) insetRef = refBounds;
     CGFloat insetPill = MIN(insetRef.size.width, insetRef.size.height) * 0.5;
@@ -909,7 +808,7 @@ static void C27PillUpdateSteppedSliderMasks(UIView *slider, BOOL usePresentation
     // r10: never set slider cornerRadius; native layout resets it to
     // 25.5 and the 25.5<->36.5 fight flickered on long-press. Rim
     // stroke + transform inset carry the capsule look instead.
-    if (!usePresentation && !slider.clipsToBounds) slider.clipsToBounds = YES;
+    // r11 revert: no body clips/radius fight; segment capsule masks clip corners
 
     id stepsObj = C27GlassIvar(slider, "_stepBackgroundViews");
     if (![stepsObj isKindOfClass:NSArray.class])
@@ -1040,9 +939,6 @@ static void C27PillUpdateSteppedSliderMasks(UIView *slider, BOOL usePresentation
         if (selection.binding.rimFront) C27GlassSyncRimFront(selection.binding);
         [CATransaction commit];
     }];
-    // r9 direct frame inset + own rim (layout and late-reassert passes
-    // both funnel here with usePresentation=NO).
-    if (!usePresentation) C27SteppedDirectInsetAndRim(slider);
 }
 
 // Keep background layer & anchor material circular; clip white fill strictly via native CA mask.
