@@ -784,14 +784,18 @@ static void C27SteppedDirectInsetAndRim(UIView *slider) {
             sub.layer.mask ? NSStringFromClass(sub.layer.mask.class) : @"nil",
             sub.layer.cornerRadius, sub.hidden];
         if ([sub isKindOfClass:C27GlassView.class]) { sub.hidden = YES; continue; }
-        CGRect f = sub.frame;
-        if (f.size.width >= b.size.width * 0.80 &&
+        // r10: do NOT fight native layout over frame (log showed 65<->73
+        // oscillation = long-press flicker). Native layout never resets
+        // transform, so inset via scaleX about the center instead.
+        // Dirty-check so repeated passes are invisible no-ops.
+        if (sub.bounds.size.width >= b.size.width * 0.80 &&
             ![sub isKindOfClass:UILabel.class] &&
             ![sub isKindOfClass:UIImageView.class]) {
-            CGRect target = CGRectMake(inset, f.origin.y,
-                                       b.size.width - inset * 2.0, f.size.height);
-            if (!CGRectEqualToRect(f, target)) sub.frame = target;
-            sub.clipsToBounds = YES;
+            CGFloat sx = (b.size.width - inset * 2.0) / b.size.width;
+            if (fabs(sub.transform.a - sx) > 0.001 ||
+                fabs(sub.transform.d - 1.0) > 0.001)
+                sub.transform = CGAffineTransformMakeScale(sx, 1.0);
+            if (!sub.clipsToBounds) sub.clipsToBounds = YES;
         }
     }
     // Hide offset outer glass plate (double contour); own rim replaces it.
@@ -810,9 +814,11 @@ static void C27SteppedDirectInsetAndRim(UIView *slider) {
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     CGRect rimRect = CGRectInset(b, 1.0, 1.0);
-    rim.frame = b;
-    rim.path = [UIBezierPath bezierPathWithRoundedRect:rimRect
-                                          cornerRadius:MIN(rimRect.size.width, rimRect.size.height) * 0.5].CGPath;
+    if (!CGRectEqualToRect(rim.frame, b)) {
+        rim.frame = b;
+        rim.path = [UIBezierPath bezierPathWithRoundedRect:rimRect
+                                              cornerRadius:MIN(rimRect.size.width, rimRect.size.height) * 0.5].CGPath;
+    }
     if (rim.superlayer != slider.layer)
         [slider.layer addSublayer:rim];
     else if (slider.layer.sublayers.lastObject != rim)
@@ -879,12 +885,10 @@ static void C27PillUpdateSteppedSliderMasks(UIView *slider, BOOL usePresentation
     // every layout pass (native layout resets cornerRadius to 25.5).
     // Segments are direct subviews, so body clipping alone removes the
     // square white overflow even if a segment mask is reset natively.
-    if (!usePresentation) {
-        slider.clipsToBounds = YES;
-        slider.layer.cornerCurve = kCACornerCurveCircular;
-        if (fabs(slider.layer.cornerRadius - fullPill) > 0.01)
-            slider.layer.cornerRadius = fullPill;
-    }
+    // r10: never set slider cornerRadius; native layout resets it to
+    // 25.5 and the 25.5<->36.5 fight flickered on long-press. Rim
+    // stroke + transform inset carry the capsule look instead.
+    if (!usePresentation && !slider.clipsToBounds) slider.clipsToBounds = YES;
 
     id stepsObj = C27GlassIvar(slider, "_stepBackgroundViews");
     if (![stepsObj isKindOfClass:NSArray.class])
