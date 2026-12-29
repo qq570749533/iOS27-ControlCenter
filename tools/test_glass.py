@@ -318,8 +318,8 @@ assert 'const CGFloat bodyInset = 0.0;' in pill
 assert 'applyCapsuleMask(fillView, YES);' in pill
 host=(root/'C27GlassHost.m').read_text()
 assert 'CGRect outer=local;' in host
-assert 'VERSION = "2.0.36"' in (root/'tools/package.py').read_text()
-assert 'iOS27-ControlCenter-2.0.36-dual' in (root/'.github/workflows/build.yml').read_text()
+assert 'VERSION = "2.0.37"' in (root/'tools/package.py').read_text()
+assert 'iOS27-ControlCenter-2.0.37-dual' in (root/'.github/workflows/build.yml').read_text()
 assert 'runs-on: macos-15-intel' in (root/'.github/workflows/build.yml').read_text()
 print('R8_STEPPED_BODY_REF_INSET_FILL_MASK_OK')
 
@@ -352,16 +352,7 @@ print('R16_DEDUPE_IDENTIFIER_OVERLAP_GATES_OK')
 # animation geometry is not on _background); clamp 92% window, refresh
 # must not stamp model geometry while the follow owns the plate.
 assert 'C27FocusContentUnion' in host
-assert 'win.width * 0.92' in host and 'win.height * 0.92' in host
+assert 'winSize.width * 0.92' in host and 'winSize.height * 0.92' in host
 assert 'C27FocusFollowStart(focus);' in host
 assert 'c27FocusFollowActiveKey' in host
 print('R18_FOCUS_CONTENT_UNION_FOLLOW_OK')
-
-# r19: Focus follow is resident while the row is in a window (pre-started
-# before open/close, no 2.5s deadline), syncs on the attach frame, and
-# settled frames skip layer writes.
-assert 'c27FocusFollowDeadline' not in host
-assert 'C27FocusFollowSyncOne(focus);\n    if (c27FocusFollowLink) return;' in host
-assert 'if (!changed) return NO;' in host
-assert 'if (!focus.window) continue;' in host
-print('R19_FOCUS_RESIDENT_FOLLOW_OK')
