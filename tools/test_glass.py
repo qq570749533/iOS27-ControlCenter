@@ -214,7 +214,7 @@ assert '{"C27FocusButton", "_normal"' not in host and 'if (C27GlassIs(view,"C27F
 # bounds/position/cornerRadius animation via the native clock, not lag a
 # pill under detached rows until the 150ms coalesced refresh.
 assert 'static void C27FocusClockAttach(UIView *focus)' in host
-assert 'C27GlassClockAttachAnchor(C27GlassIvar(focus, "_background"))' in host
+assert 'C27FocusFollowStart(focus);' in host  # r18 content-union follow, not native clock
 assert 'if (C27GlassIs(view,"C27FocusView")) C27FocusClockAttach(view);' in host
 layout4=host.split('static void c27Layout4(',1)[1].split('static void c27Layout5(',1)[0]
 assert 'C27PillApplyFocusRadius(view);' in layout4 and 'C27FocusClockAttach(view);' in layout4
@@ -318,8 +318,8 @@ assert 'const CGFloat bodyInset = 0.0;' in pill
 assert 'applyCapsuleMask(fillView, YES);' in pill
 host=(root/'C27GlassHost.m').read_text()
 assert 'CGRect outer=local;' in host
-assert 'VERSION = "2.0.34"' in (root/'tools/package.py').read_text()
-assert 'iOS27-ControlCenter-2.0.34-dual' in (root/'.github/workflows/build.yml').read_text()
+assert 'VERSION = "2.0.35"' in (root/'tools/package.py').read_text()
+assert 'iOS27-ControlCenter-2.0.35-dual' in (root/'.github/workflows/build.yml').read_text()
 assert 'runs-on: macos-15-intel' in (root/'.github/workflows/build.yml').read_text()
 print('R8_STEPPED_BODY_REF_INSET_FILL_MASK_OK')
 
@@ -348,10 +348,11 @@ assert 'C27GlassSteppedOverlapsSurface' in host
 assert 'text.size' in host
 print('R16_DEDUPE_IDENTIFIER_OVERLAP_GATES_OK')
 
-# r17: Focus open/close presentation follow; clamp 92% window, no
-# fullscreen-container sizing, mirrored clock keeps priority.
-assert 'C27FocusFollowSyncOne' in host
+# r18: Focus open/close follows the content-row presentation union (the
+# animation geometry is not on _background); clamp 92% window, refresh
+# must not stamp model geometry while the follow owns the plate.
+assert 'C27FocusContentUnion' in host
 assert 'win.width * 0.92' in host and 'win.height * 0.92' in host
 assert 'C27FocusFollowStart(focus);' in host
-assert 'if (C27MediaClockIsActive(binding)) return YES;' in host
-print('R17_FOCUS_PRESENTATION_FOLLOW_OK')
+assert 'c27FocusFollowActiveKey' in host
+print('R18_FOCUS_CONTENT_UNION_FOLLOW_OK')
