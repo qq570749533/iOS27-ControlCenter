@@ -291,9 +291,7 @@ print('EDIT_OUTLINE_ONLY_SCOPE_ABI_AND_RESTORE_GUARDS_OK (source guards, not dev
 # clock (it bypasses slider-body alignment); fill capsule mask must
 # replace a native rectangular mask instead of being vetoed by it.
 assert 'C27FocusPanelGeometry' not in host
-focus_sync=host.split('static void C27FocusSyncPresentation',1)[1].split('@implementation C27FocusFrameObserver',1)[0]
-assert 'focus.bounds' not in focus_sync and 'anchor.layer.presentationLayer' in focus_sync
-assert 'b.glass.superview!=anchor.superview' in focus_sync
+assert 'C27FocusSyncPresentation' not in host  # r13: focus stays at ef5700f baseline
 clock=(root/'C27SliderClock.inc').read_text()
 assert 'binding.rimFront || C27GlassIs(slider,"CCUISteppedSliderView")' in clock
 pill=(root/'C27GlassPillRadius.inc').read_text()
