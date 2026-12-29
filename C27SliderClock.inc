@@ -320,10 +320,6 @@ static void C27SliderClockAdded(CALayer *source,CAAnimation *animation,NSString 
             if (key.length) { [clock.blockedKeys addObject:key]; [binding.glass removeNativeClockAnimationForKey:key]; }
             else clock.blockedUnnamed=YES;
             binding.geometrySynchronized=NO;
-            NSString *kp=[animation isKindOfClass:CAPropertyAnimation.class] ? ((CAPropertyAnimation *)animation).keyPath : @"-";
-            int add=[animation isKindOfClass:CAPropertyAnimation.class] ? (int)((CAPropertyAnimation *)animation).additive : -1;
-            NSLog(@"[CC27 SliderClock] native fallback for unsupported %@ key=%@ kp=%@ add=%d valid=%d",
-                  NSStringFromClass(animation.class),key ?: @"<unnamed>",kp,add,(int)clock.validGeometry);
         }
         C27GlassApplyVisibility(binding);
         [CATransaction commit];

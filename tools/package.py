@@ -23,15 +23,12 @@ from patch_macho_c27 import (
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE_VERSION = "1.0"
-VERSION = "2.0.37"
+VERSION = "2.4.0"
 CONTROL_VERSION_FIELD = re.compile(br"(?m)^Version:([^\r\n]*)")
 PACKAGE_ID = "com.ning.ios27controlcenter"
 PACKAGE_NAME = "iOS27控制中心"
 PACKAGE_DESCRIPTION = (
-    "极简流畅版 iOS 27.3 液态玻璃控制中心：完整保留 2.0.15 SDF 液态玻璃边缘质感与光影，"
-    "升级过渡期间双层顶底辉光、纯侧边暗轮廓与动态同步投影彻底消除音乐/滑块边缘闪烁与白条底黑边；"
-    "同平面共享高斯模糊组、透明自动暂停抓屏与滚动防全树扫描大幅降发热并保持 120Hz 流畅；"
-    "优化长按展开响应速度并移除专注模式月亮双层叠影。"
+    "将iOS18旧风格的完整控制中心带到iOS16和17。"
 )
 POSTINST_SCRIPT = (
     b"#!/bin/sh\n"
