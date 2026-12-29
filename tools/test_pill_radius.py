@@ -100,7 +100,7 @@ assert 'MediaControlsVolumeSliderView' in inc
 assert 'C27PillUpdateSteppedSliderMasks' in inc and '_stepBackgroundViews' in inc
 # Stepped segments inset 2pt so the glass rim ring shows on all four edges.
 stepped_masks = inc.split('static void C27PillUpdateSteppedSliderMasks(',1)[1].split('static void C27PillApplySliderFillRadiusWithState',1)[0]
-assert 'const CGFloat bodyInset = 2.0;' in stepped_masks
+assert 'const CGFloat bodyInset = 4.0;' in stepped_masks
 # Structural segment fallback + rim-ring plate kept in front of segments.
 assert 'Structural segment fallback' in stepped_masks
 assert 'C27GlassSyncRimFront(selection.binding)' in stepped_masks
