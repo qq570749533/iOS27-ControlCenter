@@ -1,6 +1,6 @@
 {
   "sha256": {
-    ".github/workflows/build.yml": "26a19be0dc1d762f4994eb79975758e87c3064be8b587101d64dc2f4cdfc0407",
+    ".github/workflows/build.yml": "1ecea14f7925b276e222eacb0a2cb2952193397e048285012acb3e210f9500d1",
     ".gitignore": "3945b10ab016b1c9c53a18f492b7876cab70eb197360381ba3043068fa86c614",
     "C27ConnectivityFive.plist": "5607e236ec11e8703fd426a89232ebc41a27fe806356ed4930b15e12595f528b",
     "C27ConnectivityModel.h": "97a8e0173b69cc38cdf3ed3f45fa8f0402fca75eed127f8ce6f1f897f4e6bebc",
@@ -16,7 +16,7 @@
     "C27GlassConnectivity.inc": "636ecd8d02841330b4d8d4d53ba4edf643a166e7c0d06f7e852970fa4e07a902",
     "C27GlassEditHandle.inc": "32cdb2c8463e260f5c0a6c059d45e5e5f7212867e3261cfc10fa32282e212fc5",
     "C27GlassHost.h": "cb83bddf4fec3e59b694466a89a33755ddf8a793d840600b19c644f786c0e634",
-    "C27GlassHost.m": "e2cae0318012ef39826e9753a7f0ca6ced5c15b7ab023c412d395051fde18a83",
+    "C27GlassHost.m": "b29b2a06953f6862009c4d8a1bdd998e99c483b02b37a5ba5f938da6e75a8887",
     "C27GlassMath.h": "efd02b1ffee38fe5493c3b362fd007405c2ccd9a330f6382e91a5c2aa6cd2178",
     "C27GlassNativeClock.inc": "f15aa406ef51e3c6628938d6937e959b83d97e10871815e1ce2c30733f98c016",
     "C27GlassOptions.inc": "898716832f19d8c19599e4bc87d44ffb37796ff9266e56ed41ebaf6dbe6f0af7",
@@ -73,11 +73,11 @@
     "tools/fixtures/controlcenter-settings-17.2.1-abi.json": "0c8e8e1e839f52a103eacc3c0fe0b4bb2c1fc7df70dc0a615832399c89b50b0e",
     "tools/import_27_assets.py": "9e359c77c443fa35450b0c471ce2942f83ba8c6314944cb85f97e57a6cf0bfd3",
     "tools/macho_layout.py": "a0cb96f31b5b4d191b1854183bb96d05f438e206105cd4efe47131b2fe75b0e4",
-    "tools/package.py": "cf727294346ee6a36ff64bd427b9ca4db80678cab9e9a668b6fc60936d78cd7c",
+    "tools/package.py": "cfd9b56592295cc05ad4c33c789196f3e5196c50c4e0fe765a12cfd11fdbb009",
     "tools/patch_macho_c27.py": "b5bf6f6ac04c8ada4d39b2139782674fb1667d038f162fd91b64ed342ba322bf",
     "tools/prepare_core.py": "9a0da5c31aca46fa6b521819e817659e20afc410b0dfbb34b49865cf60f768bc",
     "tools/render_27_glyphs.m": "76d93445da8b89f8ed9f718cb20f22407783ca63185215351a4d1a2b743924be",
-    "tools/retained_modules.py": "dcae68487a7581dd24e47d05a928908cbd12f302689eca1ffc79d4ef3aaa9251",
+    "tools/retained_modules.py": "17b099591b0bbfbba5ae6d9097641ae259d37a6111cd3be997fbeeab5c32bac8",
     "tools/sileo_icon.py": "808630fd4f72fa2334659fba90552663805dc024b8a9ef962a2d04f78a734612",
     "tools/slice_27_glyphs.py": "3b7245e41f6f83b7e35826458b9742dd5209cd4da3a4fd2632881a9b38a1a226",
     "tools/test_27_assets.py": "ede4c0e58fbca32103e6052e1e7bf27a7ef15ccde5684d834c62237ee79ef066",
@@ -85,7 +85,7 @@
     "tools/test_edit_handle_position.py": "90d778a011224e4b497edf8226832d4ea4337b78a024452d06007520e0f8e734",
     "tools/test_enable_lifecycle.py": "b8fba996f14cff20283e9f2e44faa683e1509d19cb88c3e2dc08057bef7e93f4",
     "tools/test_fill_mask_clock.py": "cc7126e24cf58a3ed7cd40595ea6a559103a2b1e33f0f727290ba41516a2b728",
-    "tools/test_glass.py": "e3b946182bd6a591c27754140efb5050e0b98275e43f92a06600095c6bc348eb",
+    "tools/test_glass.py": "46f3e5a80d23b978877061cad577a355f4b5b1541736e632447187a07766c306",
     "tools/test_glass_options.py": "11874cfc3b08653b9bbb6af3b39c8b3b0cddbbeac57aa68018d714cc789ddfaf",
     "tools/test_glass_performance.py": "f24b2a92cde42cf3e7d9bad143ff1dfdc9ec091564868afb1528a4fc4211141f",
     "tools/test_glass_scope.py": "24d1f68f49cb4befd218eb1fe72c3383250cb4aa989218f158214deaac1b399d",
@@ -104,6 +104,6 @@
     "tools/test_slider_ownership.py": "eb3df9c7c4b29191fe3787ae4904387210f66d4de43e537460583f57b5396f35",
     "tools/test_slider_transition.py": "8a4da2457439dd8e0682552fd75f2b1712dace4316d37d20403e1c4bfc22f338",
     "tools/test_transition_raster.py": "f09c23352c6657674a95cecb59ccedfff315e821b68f402cf91568f91d56d29c",
-    "tools/verify_delivery.py": "97245c64527bb334347e474f02567d7e5c87a76393de58f1e4b037589f1d5680"
+    "tools/verify_delivery.py": "3ef311020d947d48dd83c757fcd40bcbbae81acedaf3f90fee7db3c1ec3c5a52"
   }
 }
