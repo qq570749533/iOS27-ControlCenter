@@ -763,6 +763,7 @@ static BOOL C27PillSliderIsAnimating(UIView *slider, UIView *refView, UIView *fi
 static char c27PillStepMaskKey;
 static char c27SteppedRimLayerKey;
 static char c27SteppedDiagTimeKey;
+static char c27SteppedBodyMaskKey;
 
 // r9: mask route proved ineffective on device (r8 screenshot unchanged,
 // r7 green border proved layout hook runs). Direct route: inset full-width
@@ -779,25 +780,45 @@ static void C27SteppedDirectInsetAndRim(UIView *slider) {
         NSStringFromClass(slider.class), NSStringFromCGRect(b),
         slider.clipsToBounds, slider.layer.cornerRadius];
     for (UIView *sub in slider.subviews) {
-        [log appendFormat:@" sub %@ frame=%@ mask=%@ radius=%.2f hidden=%d\n",
+        [log appendFormat:@" sub %@ frame=%@ bounds=%@ ta=%.3f mask=%@ radius=%.2f hidden=%d\n",
             NSStringFromClass(sub.class), NSStringFromCGRect(sub.frame),
+            NSStringFromCGRect(sub.bounds), sub.transform.a,
             sub.layer.mask ? NSStringFromClass(sub.layer.mask.class) : @"nil",
             sub.layer.cornerRadius, sub.hidden];
         if ([sub isKindOfClass:C27GlassView.class]) { sub.hidden = YES; continue; }
-        // r10: do NOT fight native layout over frame (log showed 65<->73
-        // oscillation = long-press flicker). Native layout never resets
-        // transform, so inset via scaleX about the center instead.
-        // Dirty-check so repeated passes are invisible no-ops.
-        if (sub.bounds.size.width >= b.size.width * 0.80 &&
-            ![sub isKindOfClass:UILabel.class] &&
-            ![sub isKindOfClass:UIImageView.class]) {
-            CGFloat sx = (b.size.width - inset * 2.0) / b.size.width;
-            if (fabs(sub.transform.a - sx) > 0.001 ||
-                fabs(sub.transform.d - 1.0) > 0.001)
-                sub.transform = CGAffineTransformMakeScale(sx, 1.0);
-            if (!sub.clipsToBounds) sub.clipsToBounds = YES;
+        // r11 (user clarified): segments stay native full width; only
+        // clip the square overflow at the four corners. Clear r10
+        // transform scale / r9 frame inset if present, restore full width.
+        if (!CGAffineTransformIsIdentity(sub.transform))
+            sub.transform = CGAffineTransformIdentity;
+        if (fabs(sub.frame.origin.x - inset) < 0.5 &&
+            fabs(sub.frame.size.width - (b.size.width - inset * 2.0)) < 0.5) {
+            CGRect target = sub.frame;
+            target.origin.x = 0;
+            target.size.width = b.size.width;
+            sub.frame = target;
         }
     }
+    // Capsule mask on the slider body itself, radius = outer frame
+    // (width/2), not native 25.5: clips only the four corner overflows,
+    // sides stay full width. Mask is not reset by native layout, and we
+    // only rewrite path when bounds change (dirty check, no flicker).
+    if (!slider.clipsToBounds) slider.clipsToBounds = YES;
+    CAShapeLayer *bodyMask = objc_getAssociatedObject(slider, &c27SteppedBodyMaskKey);
+    if (!bodyMask) {
+        bodyMask = [CAShapeLayer layer];
+        bodyMask.fillColor = UIColor.blackColor.CGColor;
+        bodyMask.actions = @{@"bounds": NSNull.null, @"position": NSNull.null,
+                             @"path": NSNull.null, @"frame": NSNull.null};
+        objc_setAssociatedObject(slider, &c27SteppedBodyMaskKey, bodyMask,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (!CGRectEqualToRect(bodyMask.frame, b)) {
+        bodyMask.frame = b;
+        bodyMask.path = [UIBezierPath bezierPathWithRoundedRect:b
+            cornerRadius:MIN(b.size.width, b.size.height) * 0.5].CGPath;
+    }
+    if (slider.layer.mask != bodyMask) slider.layer.mask = bodyMask;
     // Hide offset outer glass plate (double contour); own rim replaces it.
     C27SliderSelection *sel = objc_getAssociatedObject(slider, &c27SliderSelectionKey);
     if (sel.binding.rimFront && sel.binding.glass) sel.binding.glass.hidden = YES;
