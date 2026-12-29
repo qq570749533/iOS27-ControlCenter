@@ -519,13 +519,13 @@ static void C27GlassSyncRimFront(C27GlassBinding *b) {
     // survives; the inner hole starts inside the rim band (~5pt), past the
     // glow the segments used to cover.
     CGRect local=(CGRect){CGPointZero,bounds.size};
-    CGRect outer=CGRectInset(local,-4,-4);
-    CGRect inner=CGRectInset(local,3,3);
+    CGRect outer=local;
+    CGRect inner=CGRectInset(local,4,4);
     UIBezierPath *path=[UIBezierPath bezierPathWithRoundedRect:outer
-                                                  cornerRadius:radius+4];
+                                                  cornerRadius:radius];
     if (C27GlassFiniteRect(inner))
         [path appendPath:[UIBezierPath bezierPathWithRoundedRect:inner
-                                                     cornerRadius:MAX(radius-3,0)]];
+                                                     cornerRadius:MAX(radius-4,0)]];
     b.rimMask.frame=local;
     b.rimMask.path=path.CGPath;
     b.rimMaskBounds=bounds;
