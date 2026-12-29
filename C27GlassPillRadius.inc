@@ -780,8 +780,10 @@ static void C27PillUpdateSteppedSliderMasks(UIView *slider, BOOL usePresentation
     // edits were invisible); being a stepped slider inside the CC27
     // shell is sufficient evidence.
     if (!C27PillSliderInCC27(slider)) return;
-    UIView *refView = C27PillSliderReferenceView(slider);
-    if (!refView || !C27GlassFiniteRect(refView.bounds)) refView = slider;
+    // r8: reference is the slider body itself. The material anchor is
+    // offset/larger than the body (green-border diag proved the body
+    // contour), so anchor-based masks never inset the white segments.
+    UIView *refView = slider;
     CALayer *refLayer = usePresentation ? refView.layer.presentationLayer : refView.layer;
     // Before CoreAnimation commits the first presentation sample during an
     // expand/collapse transition, never overwrite live masks with the already-
@@ -795,7 +797,7 @@ static void C27PillUpdateSteppedSliderMasks(UIView *slider, BOOL usePresentation
     if (longSide < shortSide * 1.15) return;
     // 2pt (not the glass body's 2/3pt): the opaque segments otherwise cover
     // the rim glow, leaving only an offset material crescent at top/bottom.
-    const CGFloat bodyInset = 2.0;
+    const CGFloat bodyInset = 4.0;
     CGRect insetRef = CGRectInset(refBounds, bodyInset, bodyInset);
     if (!C27GlassFiniteRect(insetRef)) insetRef = refBounds;
     CGFloat insetPill = MIN(insetRef.size.width, insetRef.size.height) * 0.5;
@@ -866,6 +868,10 @@ static void C27PillUpdateSteppedSliderMasks(UIView *slider, BOOL usePresentation
                 applyCapsuleMask(sep, NO);
             }
         }
+        // r8: white selected area is the fill clipping view, previously
+        // excluded from traversal; mask it (and glyph container) too.
+        if (fillView) applyCapsuleMask(fillView, YES);
+        if (glyphView) applyCapsuleMask(glyphView, NO);
         // Traverse up to 3 levels inside the stepped slider to mask every thin
         // horizontal divider view/layer (Timer & Text Size hairlines are 0.33-1pt
         // tall) and upgrade full-height clipping wrappers, excluding C27GlassView.
@@ -879,8 +885,7 @@ static void C27PillUpdateSteppedSliderMasks(UIView *slider, BOOL usePresentation
         while (cursor < queue.count && budget--) {
             UIView *node = queue[cursor];
             NSUInteger depth = depths[cursor].unsignedIntegerValue; cursor++;
-            if ([node isKindOfClass:C27GlassView.class] || node == refView ||
-                node == fillView || node == glyphView) continue;
+            if ([node isKindOfClass:C27GlassView.class]) continue;
             CALayer *nodeSample = usePresentation ? (node.layer.presentationLayer ?: node.layer) : node.layer;
             if (C27PillFiniteLineRect(nodeSample.bounds)) {
                 CGFloat sw = nodeSample.bounds.size.width, sh = nodeSample.bounds.size.height;
@@ -888,8 +893,7 @@ static void C27PillUpdateSteppedSliderMasks(UIView *slider, BOOL usePresentation
                 // absent/renamed, full-width opaque bands are still the
                 // segments and must not paint edge-to-edge over the rim.
                 if (depth <= 2 && sw >= refBounds.size.width * 0.80 &&
-                    sh >= 8.0 && sh <= refBounds.size.height * 0.60 &&
-                    !C27GlassIsMaterial(node) &&
+                    sh >= 8.0 && sh <= refBounds.size.height * 1.05 &&
                     ![node isKindOfClass:UIControl.class] &&
                     ![node isKindOfClass:UILabel.class] &&
                     ![node isKindOfClass:UIImageView.class]) {
