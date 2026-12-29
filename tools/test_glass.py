@@ -318,8 +318,8 @@ assert 'const CGFloat bodyInset = 0.0;' in pill
 assert 'applyCapsuleMask(fillView, YES);' in pill
 host=(root/'C27GlassHost.m').read_text()
 assert 'CGRect outer=local;' in host
-assert 'VERSION = "2.0.31"' in (root/'tools/package.py').read_text()
-assert 'iOS27-ControlCenter-2.0.31-dual' in (root/'.github/workflows/build.yml').read_text()
+assert 'VERSION = "2.0.32"' in (root/'tools/package.py').read_text()
+assert 'iOS27-ControlCenter-2.0.32-dual' in (root/'.github/workflows/build.yml').read_text()
 assert 'runs-on: macos-15-intel' in (root/'.github/workflows/build.yml').read_text()
 print('R8_STEPPED_BODY_REF_INSET_FILL_MASK_OK')
 
@@ -333,3 +333,9 @@ print('R11_STEPPED_REVERT_CORNER_CLIP_OK')
 assert 'C27GlassSteppedCoveringSlider' in host
 assert 'r13 dedupe' in host
 print('R13_STEPPED_SINGLE_PLATE_OK')
+
+# r15: dedupe scoped by module identity; neighbour modules (flashlight)
+# share no module ancestor with the stepped slider and stay untouched.
+assert 'C27GlassSteppedOwnsSurface' in host
+assert 'C27GlassIvar(a,"_platter")!=surface' in host
+print('R15_DEDUPE_MODULE_IDENTITY_OK')
