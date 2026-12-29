@@ -131,8 +131,8 @@ assert clk_src.index('C27FillMaskLayerAdded(self,animation,key);') < clk_src.ind
 assert clk_src.index('C27FillMaskLayerRemoved(self,key,NO);') < clk_src.index('C27SliderClockRemoved(self,key,NO);')
 assert clk_src.index('C27FillMaskLayerChanged(self);') < clk_src.index('C27SliderClockSourceChanged(self);')
 assert 'mask.cornerCurve = kCACornerCurveCircular' in inc
-# r9: stepped own rim stroke is the only CAShapeLayer in this file
-assert inc.count('CAShapeLayer')==2
+# r11: rim stroke + body capsule mask CAShapeLayers
+assert inc.count('CAShapeLayer')==4
 assert 'C27SteppedDirectInsetAndRim' in inc
 assert 'fill.layer.cornerRadius = fillR' not in inc
 assert 'C27PillUpdateSliderFillMask(clock.slider' in (ROOT / 'C27SliderClock.inc').read_text()
