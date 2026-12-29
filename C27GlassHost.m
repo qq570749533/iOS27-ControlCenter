@@ -426,7 +426,7 @@ static char suppressionKey;
 - (void)dealloc { [self restore]; }
 @end
 static NSHashTable *suppressions;
-static void C27GlassSuppressSurface(UIView *surface, BOOL suppress) {
+static void C27GlassSuppressSurfaceForce(UIView *surface, BOOL suppress, BOOL force) {
     if (![surface isKindOfClass:UIView.class]) return;
     C27GlassSuppression *s=objc_getAssociatedObject(surface,&suppressionKey);
     if (!suppress) {
@@ -440,7 +440,7 @@ static void C27GlassSuppressSurface(UIView *surface, BOOL suppress) {
         [suppressions addObject:s];
     }
     if (!s.blank || surface.layer.mask!=s.blank) {
-        if (surface.layer.mask && surface.layer.mask!=s.blank) return;
+        if (surface.layer.mask && surface.layer.mask!=s.blank && !force) return;
         s.originalMask=surface.layer.mask;
         if (!s.blank) s.blank=[CALayer layer];
         s.blank.bounds=CGRectZero; s.blank.contents=nil;
@@ -452,6 +452,9 @@ static void C27GlassSuppressSurface(UIView *surface, BOOL suppress) {
         C27GlassSetBackdropPaused(surface,YES,&savedFlag,&savedEnabled);
         s.pausedBackdrop=savedFlag; s.originalBackdropEnabled=savedEnabled;
     }
+}
+static void C27GlassSuppressSurface(UIView *surface, BOOL suppress) {
+    C27GlassSuppressSurfaceForce(surface,suppress,NO);
 }
 
 #include "C27GlassArtwork.inc"
@@ -1001,8 +1004,8 @@ static BOOL C27GlassScanHearingInRoot(UIView *root, BOOL skipPaging, NSMutableSe
 // rim-front plate -- showing a double outline top/bottom. Expanded state
 // only keeps the slider plate, hence clean. When a stepped slider covers
 // the module surface, the slider plate is the only one allowed.
-static BOOL C27GlassSteppedCoversSurface(UIView *host, UIView *surface) {
-    if (!host || !surface) return NO;
+static UIView *C27GlassSteppedCoveringSlider(UIView *host, UIView *surface) {
+    if (!host || !surface) return nil;
     NSMutableArray<UIView *> *todo=[NSMutableArray arrayWithObject:host];
     NSUInteger budget=128;
     while (todo.count && budget--) {
@@ -1011,14 +1014,20 @@ static BOOL C27GlassSteppedCoversSurface(UIView *host, UIView *surface) {
         if (C27GlassIs(node,"CCUISteppedSliderView") && !node.hidden) {
             CGRect r=[surface convertRect:node.bounds fromView:node];
             CGRect b=surface.bounds;
+            // r14: containment, not just size. r13 compared sizes only, so
+            // the tall stepped slider "covered" every smaller neighbour
+            // surface in the same walk (flashlight circle lost its plate).
+            // The slider must lie inside this surface and match its size.
             if (C27GlassFiniteRect(r) && C27GlassFiniteRect(b) &&
-                r.size.width>=b.size.width*0.80 && r.size.height>=b.size.height*0.80)
-                return YES;
+                r.size.width>=b.size.width*0.80 && r.size.width<=b.size.width*1.15 &&
+                r.size.height>=b.size.height*0.80 && r.size.height<=b.size.height*1.15 &&
+                CGRectContainsRect(CGRectInset(b,-4,-4),r))
+                return node;
             continue;
         }
         for (UIView *sub in node.subviews) [todo addObject:sub];
     }
-    return NO;
+    return nil;
 }
 
 static void C27GlassWalk(UIView *view, UIView *scope, BOOL slider,
@@ -1068,11 +1077,17 @@ static void C27GlassWalk(UIView *view, UIView *scope, BOOL slider,
             leaf=nil;
         }
     }
-    if (leaf && C27GlassSteppedCoversSurface(view,leaf)) {
+    UIView *coveringStepped=leaf ? C27GlassSteppedCoveringSlider(view,leaf) : nil;
+    if (leaf && coveringStepped) {
         // r13 dedupe: slider rim-front plate owns this surface; drop the
         // module platter plate so compact state shows one outline only.
         C27GlassBinding *dup=objc_getAssociatedObject(leaf,&bindingKey);
         if (dup) C27GlassDetach(dup);
+        // r14: detaching the plate left the native platter material
+        // showing as an offset dark ring around the capsule. Blank the
+        // native surface too; the slider rim plate is the only outline.
+        if (![coveringStepped isDescendantOfView:leaf])
+            C27GlassSuppressSurfaceForce(leaf,YES,YES);
         leaf=nil;
     }
     if (leaf) {
