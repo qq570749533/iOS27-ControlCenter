@@ -311,12 +311,17 @@ assert 'if (!C27PillSliderInCC27(slider)) return;' in pill
 assert 'slider.clipsToBounds = YES;' in pill
 print('R6_STEPPED_LAYOUT_HOOK_AND_BODY_CLIP_OK')
 
-# r7 diagnostic: marker must run in stepped layout hook before sync gates;
-# version bumped so same-version reinstall cannot silently keep old deb.
-assert 'if (I==3) C27SteppedDiagMark(self);' in slider_inc
-assert 'c27-stepped-diag.log' in slider_inc
-assert 'dispatch_async(dispatch_get_main_queue()' in slider_inc
-assert 'VERSION = "2.0.24"' in (root/'tools/package.py').read_text()
-assert 'iOS27-ControlCenter-2.0.24-dual' in (root/'.github/workflows/build.yml').read_text()
+# r8: diag marker removed; stepped masks reference slider body (not
+# offset material anchor), 4pt inset, fill view masked, rim no overshoot.
+assert 'C27SteppedDiagMark' not in slider_inc
+assert 'c27-stepped-diag.log' not in slider_inc
+assert 'if (I==3) C27SteppedLateReassert(self);' in slider_inc
+assert 'UIView *refView = slider;' in pill
+assert 'const CGFloat bodyInset = 4.0;' in pill
+assert 'applyCapsuleMask(fillView, YES);' in pill
+host=(root/'C27GlassHost.m').read_text()
+assert 'CGRect outer=local;' in host
+assert 'VERSION = "2.0.25"' in (root/'tools/package.py').read_text()
+assert 'iOS27-ControlCenter-2.0.25-dual' in (root/'.github/workflows/build.yml').read_text()
 assert 'runs-on: macos-15-intel' in (root/'.github/workflows/build.yml').read_text()
-print('R7_STEPPED_DIAG_AND_VERSION_OK')
+print('R8_STEPPED_BODY_REF_INSET_FILL_MASK_OK')
