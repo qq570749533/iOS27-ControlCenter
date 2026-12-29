@@ -1004,6 +1004,21 @@ static BOOL C27GlassScanHearingInRoot(UIView *root, BOOL skipPaging, NSMutableSe
 // rim-front plate -- showing a double outline top/bottom. Expanded state
 // only keeps the slider plate, hence clean. When a stepped slider covers
 // the module surface, the slider plate is the only one allowed.
+// r15: dedupe scope is module identity, not geometry. The stepped slider
+// and the surface must share a C27ModuleView/C27ButtonModuleView ancestor
+// and the surface must be that ancestor's own _platter. Neighbour modules
+// (flashlight circle) share no module ancestor with the stepped slider,
+// so their plates can never be deduped/blanked by this path.
+static BOOL C27GlassSteppedOwnsSurface(UIView *slider, UIView *surface) {
+    if (!slider || !surface) return NO;
+    for (UIView *a=surface; a; a=a.superview) {
+        if (!C27GlassIs(a,"C27ModuleView") && !C27GlassIs(a,"C27ButtonModuleView")) continue;
+        if (C27GlassIvar(a,"_platter")!=surface) continue;
+        for (UIView *b=slider; b; b=b.superview)
+            if (b==a) return YES;
+    }
+    return NO;
+}
 static UIView *C27GlassSteppedCoveringSlider(UIView *host, UIView *surface) {
     if (!host || !surface) return nil;
     NSMutableArray<UIView *> *todo=[NSMutableArray arrayWithObject:host];
@@ -1018,7 +1033,8 @@ static UIView *C27GlassSteppedCoveringSlider(UIView *host, UIView *surface) {
             // the tall stepped slider "covered" every smaller neighbour
             // surface in the same walk (flashlight circle lost its plate).
             // The slider must lie inside this surface and match its size.
-            if (C27GlassFiniteRect(r) && C27GlassFiniteRect(b) &&
+            if (C27GlassSteppedOwnsSurface(node,surface) &&
+                C27GlassFiniteRect(r) && C27GlassFiniteRect(b) &&
                 r.size.width>=b.size.width*0.80 && r.size.width<=b.size.width*1.15 &&
                 r.size.height>=b.size.height*0.80 && r.size.height<=b.size.height*1.15 &&
                 CGRectContainsRect(CGRectInset(b,-4,-4),r))
@@ -1091,6 +1107,9 @@ static void C27GlassWalk(UIView *view, UIView *scope, BOOL slider,
         leaf=nil;
     }
     if (leaf) {
+        // r15: a surface with no covering stepped slider in its own module
+        // must never stay blanked by an earlier dedupe round.
+        C27GlassSuppressSurface(leaf,NO);
         C27GlassBind(leaf,scope,YES,NO,leaf.layer.cornerRadius,seen);
         // Couple Focus plates to the native clock at bind time, before the
         // user expands a row's options, so the height/radius animation is
