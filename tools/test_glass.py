@@ -308,7 +308,7 @@ slider_inc=(root/'C27GlassSlider.inc').read_text()
 assert 'i==3 || class_getInstanceMethod(cls,layoutSel)' in slider_inc
 assert 'C27PillUpdateSteppedSliderMasks(slider,NO);' in slider_inc
 assert 'if (!C27PillSliderInCC27(slider)) return;' in pill
-assert 'slider.clipsToBounds = YES;' in pill
+assert 'segment capsule masks clip corners' in pill
 print('R6_STEPPED_LAYOUT_HOOK_AND_BODY_CLIP_OK')
 
 # r8: diag marker removed; stepped masks reference slider body (not
@@ -317,7 +317,7 @@ assert 'C27SteppedDiagMark' not in slider_inc
 assert 'c27-stepped-diag.log' not in slider_inc
 assert 'if (I==3) C27SteppedLateReassert(self);' in slider_inc
 assert 'UIView *refView = slider;' in pill
-assert 'const CGFloat bodyInset = 4.0;' in pill
+assert 'const CGFloat bodyInset = 0.0;' in pill
 assert 'applyCapsuleMask(fillView, YES);' in pill
 host=(root/'C27GlassHost.m').read_text()
 assert 'CGRect outer=local;' in host
@@ -326,15 +326,9 @@ assert 'iOS27-ControlCenter-2.0.28-dual' in (root/'.github/workflows/build.yml')
 assert 'runs-on: macos-15-intel' in (root/'.github/workflows/build.yml').read_text()
 print('R8_STEPPED_BODY_REF_INSET_FILL_MASK_OK')
 
-# r9: mask route ineffective on device; direct frame inset from bounds,
-# own rim stroke, hide offset outer plate, diag log to file.
-assert 'C27SteppedDirectInsetAndRim' in pill
-assert 'c27SteppedBodyMaskKey' in pill
-assert 'slider.layer.mask = bodyMask' in pill
-assert 'ta=%.3f' in pill
-assert 'c27SteppedRimLayerKey' in pill
-assert 'sel.binding.glass.hidden = YES' in pill
-assert 'c27-stepped-diag.log' in pill
-print('R9_STEPPED_DIRECT_INSET_RIM_OK')
-
-print('R10_STEPPED_TRANSFORM_NO_FLICKER_OK')
+# r11 revert to original stepped + brightness-style corner clip only:
+# no inset/transform/rim/diag/hide-glass patches, full-width segments.
+assert 'C27SteppedDirectInsetAndRim' not in pill
+assert 'c27-stepped-diag.log' not in pill
+assert 'const CGFloat bodyInset = 0.0;' in pill
+print('R11_STEPPED_REVERT_CORNER_CLIP_OK')
