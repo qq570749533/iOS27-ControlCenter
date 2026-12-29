@@ -996,6 +996,31 @@ static BOOL C27GlassScanHearingInRoot(UIView *root, BOOL skipPaging, NSMutableSe
     return foundAny;
 }
 
+// r13: compact stepped module had two glass plates -- the button-module
+// _platter plate (offset from the slider body) plus the slider's own
+// rim-front plate -- showing a double outline top/bottom. Expanded state
+// only keeps the slider plate, hence clean. When a stepped slider covers
+// the module surface, the slider plate is the only one allowed.
+static BOOL C27GlassSteppedCoversSurface(UIView *host, UIView *surface) {
+    if (!host || !surface) return NO;
+    NSMutableArray<UIView *> *todo=[NSMutableArray arrayWithObject:host];
+    NSUInteger budget=128;
+    while (todo.count && budget--) {
+        UIView *node=todo.lastObject; [todo removeLastObject];
+        if ([node isKindOfClass:C27GlassView.class]) continue;
+        if (C27GlassIs(node,"CCUISteppedSliderView") && !node.hidden) {
+            CGRect r=[surface convertRect:node.bounds fromView:node];
+            CGRect b=surface.bounds;
+            if (C27GlassFiniteRect(r) && C27GlassFiniteRect(b) &&
+                r.size.width>=b.size.width*0.80 && r.size.height>=b.size.height*0.80)
+                return YES;
+            continue;
+        }
+        for (UIView *sub in node.subviews) [todo addObject:sub];
+    }
+    return NO;
+}
+
 static void C27GlassWalk(UIView *view, UIView *scope, BOOL slider,
                         NSMutableSet<UIView *> *seen, NSUInteger depth, NSUInteger *budget) {
     if (!view || depth>32 || !*budget || [view isKindOfClass:C27GlassView.class] ||
@@ -1042,6 +1067,13 @@ static void C27GlassWalk(UIView *view, UIView *scope, BOOL slider,
             C27GlassSuppressSurface(leaf,innerBinding.glass.ready);
             leaf=nil;
         }
+    }
+    if (leaf && C27GlassSteppedCoversSurface(view,leaf)) {
+        // r13 dedupe: slider rim-front plate owns this surface; drop the
+        // module platter plate so compact state shows one outline only.
+        C27GlassBinding *dup=objc_getAssociatedObject(leaf,&bindingKey);
+        if (dup) C27GlassDetach(dup);
+        leaf=nil;
     }
     if (leaf) {
         C27GlassBind(leaf,scope,YES,NO,leaf.layer.cornerRadius,seen);
