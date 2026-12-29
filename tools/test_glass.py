@@ -180,15 +180,14 @@ assert '[c27SliderAnimating removeObject:previous];' in adopt
 assert 'C27SliderAdoptBinding(slider,selection,binding);' in track
 # Stepped sliders (Text Size / Timer) anchor the glass plate inside the slider
 # itself, below the capsule-masked segments; the walker claims the subtree.
-assert 'BOOL stepped=C27GlassIs(slider,"CCUISteppedSliderView");' in track
-assert '(stepped && base==slider)' in track
+assert 'r14: stepped sliders use the same binding path as volume/brightness' in track
 # Stepped track material's native capsule mask must be replaceable, or the
 # glass plate stays hidden and only the offset material crescent shows.
 assert 'C27GlassAllowReplaceNativeMask(anchor)' in track
 assert 'b.replaceNativeMask' in host and '!b.replaceNativeMask' in host
 # Stepped rim rides in front of the opaque segments, masked to a rim ring;
 # a binding reused by a continuous slider drops the ring mask again.
-assert 'binding.rimFront=YES;' in track and 'C27GlassSyncRimFront(binding)' in track
+assert 'binding.rimFront=YES;' not in track  # r14: same plate as continuous sliders
 assert 'C27GlassClearRimFront(binding)' in track
 assert 'kCAFillRuleEvenOdd' in host and 'bringSubviewToFront:b.glass' in host
 assert 'C27SliderTrack(view,scope,seen);' in host
