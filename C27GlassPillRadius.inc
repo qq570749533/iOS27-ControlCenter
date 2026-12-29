@@ -761,6 +761,79 @@ static BOOL C27PillSliderIsAnimating(UIView *slider, UIView *refView, UIView *fi
 }
 
 static char c27PillStepMaskKey;
+static char c27SteppedRimLayerKey;
+static char c27SteppedDiagTimeKey;
+
+// r9: mask route proved ineffective on device (r8 screenshot unchanged,
+// r7 green border proved layout hook runs). Direct route: inset full-width
+// direct subview frames by 4pt each side computed from slider bounds (so
+// repeated passes cannot compound), add our own rim stroke on top, hide
+// the offset outer glass plate that formed the double contour, and log
+// subview geometry to file for evidence if still ineffective.
+static void C27SteppedDirectInsetAndRim(UIView *slider) {
+    CGRect b = slider.bounds;
+    if (!C27GlassFiniteRect(b)) return;
+    const CGFloat inset = 4.0;
+    NSMutableString *log = [NSMutableString stringWithFormat:
+        @"slider %@ bounds=%@ clips=%d radius=%.2f\n",
+        NSStringFromClass(slider.class), NSStringFromCGRect(b),
+        slider.clipsToBounds, slider.layer.cornerRadius];
+    for (UIView *sub in slider.subviews) {
+        [log appendFormat:@" sub %@ frame=%@ mask=%@ radius=%.2f hidden=%d\n",
+            NSStringFromClass(sub.class), NSStringFromCGRect(sub.frame),
+            sub.layer.mask ? NSStringFromClass(sub.layer.mask.class) : @"nil",
+            sub.layer.cornerRadius, sub.hidden];
+        if ([sub isKindOfClass:C27GlassView.class]) { sub.hidden = YES; continue; }
+        CGRect f = sub.frame;
+        if (f.size.width >= b.size.width * 0.80 &&
+            ![sub isKindOfClass:UILabel.class] &&
+            ![sub isKindOfClass:UIImageView.class]) {
+            CGRect target = CGRectMake(inset, f.origin.y,
+                                       b.size.width - inset * 2.0, f.size.height);
+            if (!CGRectEqualToRect(f, target)) sub.frame = target;
+            sub.clipsToBounds = YES;
+        }
+    }
+    // Hide offset outer glass plate (double contour); own rim replaces it.
+    C27SliderSelection *sel = objc_getAssociatedObject(slider, &c27SliderSelectionKey);
+    if (sel.binding.rimFront && sel.binding.glass) sel.binding.glass.hidden = YES;
+    // Own rim stroke, always on top, exactly on the body contour.
+    CAShapeLayer *rim = objc_getAssociatedObject(slider, &c27SteppedRimLayerKey);
+    if (!rim) {
+        rim = [CAShapeLayer layer];
+        rim.fillColor = UIColor.clearColor.CGColor;
+        rim.strokeColor = [UIColor colorWithWhite:1.0 alpha:0.55].CGColor;
+        rim.lineWidth = 1.5;
+        rim.actions = @{@"bounds": NSNull.null, @"position": NSNull.null,
+                        @"path": NSNull.null, @"frame": NSNull.null};
+        objc_setAssociatedObject(slider, &c27SteppedRimLayerKey, rim,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    CGRect rimRect = CGRectInset(b, 1.0, 1.0);
+    rim.frame = b;
+    rim.path = [UIBezierPath bezierPathWithRoundedRect:rimRect
+                                          cornerRadius:MIN(rimRect.size.width, rimRect.size.height) * 0.5].CGPath;
+    if (rim.superlayer != slider.layer)
+        [slider.layer addSublayer:rim];
+    else if (slider.layer.sublayers.lastObject != rim)
+        [slider.layer addSublayer:rim];
+    // Throttled diagnostic log (no visible marker).
+    NSNumber *last = objc_getAssociatedObject(slider, &c27SteppedDiagTimeKey);
+    NSTimeInterval now = CACurrentMediaTime();
+    if (!last || now - last.doubleValue > 2.0) {
+        objc_setAssociatedObject(slider, &c27SteppedDiagTimeKey, @(now),
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        NSString *path = @"/var/mobile/Library/Caches/c27-stepped-diag.log";
+        NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:path];
+        if (!fh) {
+            [log writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        } else {
+            [fh seekToEndOfFile];
+            [fh writeData:[log dataUsingEncoding:NSUTF8StringEncoding]];
+            [fh closeFile];
+        }
+    }
+}
 
 static inline BOOL C27PillFiniteLineRect(CGRect r) {
     return isfinite(r.origin.x) && isfinite(r.origin.y) &&
@@ -942,6 +1015,9 @@ static void C27PillUpdateSteppedSliderMasks(UIView *slider, BOOL usePresentation
         if (selection.binding.rimFront) C27GlassSyncRimFront(selection.binding);
         [CATransaction commit];
     }];
+    // r9 direct frame inset + own rim (layout and late-reassert passes
+    // both funnel here with usePresentation=NO).
+    if (!usePresentation) C27SteppedDirectInsetAndRim(slider);
 }
 
 // Keep background layer & anchor material circular; clip white fill strictly via native CA mask.
