@@ -310,3 +310,13 @@ assert 'C27PillUpdateSteppedSliderMasks(slider,NO);' in slider_inc
 assert 'if (!C27PillSliderInCC27(slider)) return;' in pill
 assert 'slider.clipsToBounds = YES;' in pill
 print('R6_STEPPED_LAYOUT_HOOK_AND_BODY_CLIP_OK')
+
+# r7 diagnostic: marker must run in stepped layout hook before sync gates;
+# version bumped so same-version reinstall cannot silently keep old deb.
+assert 'if (I==3) C27SteppedDiagMark(self);' in slider_inc
+assert 'c27-stepped-diag.log' in slider_inc
+assert 'dispatch_async(dispatch_get_main_queue()' in slider_inc
+assert 'VERSION = "2.0.24"' in (root/'tools/package.py').read_text()
+assert 'iOS27-ControlCenter-2.0.24-dual' in (root/'.github/workflows/build.yml').read_text()
+assert 'runs-on: macos-15-intel' in (root/'.github/workflows/build.yml').read_text()
+print('R7_STEPPED_DIAG_AND_VERSION_OK')
