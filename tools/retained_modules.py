@@ -33,9 +33,9 @@ def test():
   assert control_version(baseline_metadata)==b'1.0'
   # Round-trip the exact control archive that the packager passes to write_deb.
   release_metadata=archive(serialize_release_control(control))['control'][1]
-  assert control_version(release_metadata)==b'2.0.24'
+  assert control_version(release_metadata)==b'2.0.25'
   assert control['control'][1]==baseline_metadata
-  assert (b'\n'+release_metadata).replace(b'\nVersion: 2.0.24\n',b'\nVersion: 1.0\n',1)==b'\n'+baseline_metadata
+  assert (b'\n'+release_metadata).replace(b'\nVersion: 2.0.25\n',b'\nVersion: 1.0\n',1)==b'\n'+baseline_metadata
   # Poison the input with a removed module registration and ensure failure.
   bad=dict(data);name=prefix+'Library/ControlCenter/Bundles/'+next(iter(set(m['bundle'] for m in json.loads((ROOT/'Vendor/retained-seven.json').read_text())[0]['removed_modules'])))+'/Info.plist'
   bad[name]=next(iter(data.values()))
