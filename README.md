@@ -1,10 +1,26 @@
-# iOS27控制中心 (`com.ning.ios27controlcenter`)
+# iOS27控制中心
 
-- **Version**: `2.0.8`
+iOS27控制中心：液态玻璃控制中心（RootHide arm64e / Rootless arm64）
+
+## 基本信息
+
+- 包名：`com.ning.ios27controlcenter`
+- 当前版本：`2.4.1`
+- 架构：`iphoneos-arm64e / iphoneos-arm64`
+- 构建：GitHub Actions，Intel 免 brew（macos-15-intel）
+
+## 功能
+
+- 液态玻璃控制中心，亮度/铃声音量/文字大小/手电筒玻璃已真机确认。
+- RootHide arm64e 与 Rootless arm64 双包。
+- 修复时不动 CI 配置。
+
+## 详细说明
+
 - **Author / Maintainer**: `Ning`
 - **Architectures**: `iphoneos-arm64e` (RootHide) & `iphoneos-arm64` (Rootless), single-arch thinned Mach-O slices per package
 
-## 2.0.8 变更摘要
+## 历史变更（2.0.8）
 1. **全包彻底重命名 `C27` / `ControlCenter27`（零 `C18` 残留）**：
    - 全部 17 个闭源预编译 Mach-O 二进制通过 `tools/patch_macho_c27.py` 等长安全改写字符串段、ObjC 元数据、符号表、`LC_ID_DYLIB` 与 ULEB128 导出树，不改动 `__TEXT,__text` 与 `arm64e` PAC 指针，并在 macOS CI 上严格重签验签；
    - 全部自研源码文件、类名、函数名、3 个自编译二进制（`C27ConnectivityFive.dylib`、`C27FourSettings.dylib`、`C27PowerHelper`）及全部目录/plist/bundle 同步重命名为 `C27*` / `ControlCenter27`。
